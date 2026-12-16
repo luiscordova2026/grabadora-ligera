@@ -63,5 +63,4 @@ npm start        # servidor local en http://localhost:3000
 ## Límites conocidos
 
 - Whisper local corre en el hilo principal: la pantalla se traba mientras transcribe y en una clase de 2 h tarda bastante. Para clases largas conviene Groq.
-- El ícono es SVG. Si alguna versión de Chrome no ofrece instalarla, hay que agregar íconos PNG de 192 y 512 px.
 - Groq gratis permite unas 2 horas de audio por hora: una clase de 2 h puede quedar esperando al final; la app espera sola.
