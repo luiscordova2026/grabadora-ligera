@@ -1,0 +1,12 @@
+{
+  "name": "Grabadora ligera",
+  "short_name": "Grabadora",
+  "description": "Graba clases en Opus, transcribe, resume y arma un mapa de conceptos.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f6feb",
+  "lang": "es",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -1,0 +1,67 @@
+# Grabadora ligera
+
+App web instalable (PWA) para grabar clases largas en Android con Chrome, gastando poco espacio, y después transcribirlas, resumirlas y sumarlas a un mapa de conceptos. Es HTML/CSS/JS sin build.
+
+La grabadora nativa de Android pesa ~100 MB por hora. Esta graba en **Opus** (WebM): a 48 kbps mono son **~22 MB por hora**, unos **43 MB por clase de 2 horas**.
+
+## Calidades y pesos
+
+| Calidad | Uso | MB por hora | Clase de 2 h |
+|---|---|---|---|
+| 16 kbps | solo voz, mínimo | ~7 MB | ~14 MB |
+| 24 kbps | voz | ~11 MB | ~22 MB |
+| 32 kbps | voz clara | ~14 MB | ~29 MB |
+| **48 kbps** | **recomendada para clases** | **~22 MB** | **~43 MB** |
+| 64 kbps | voz + algo de música | ~29 MB | ~58 MB |
+| 96 kbps | música | ~43 MB | ~86 MB |
+| Grabadora nativa | (referencia) | ~100 MB | ~200 MB |
+
+Cuenta: kbps × 0,45 = MB por hora. Estéreo usa los mismos kbps repartidos en 2 canales.
+
+## Qué hace
+
+1. **Grabación**: Opus con calidad de 16 a 96 kbps, reducción de ruido, volumen automático y estéreo opcional. Cronómetro, medidor de nivel, tamaño en vivo, pausar y continuar, y pantalla siempre encendida. Cada 3 s guarda un trozo en el teléfono (IndexedDB): si Chrome se cierra, al abrir otra vez la grabación aparece como "(recuperada)". Se puede escuchar, renombrar, descargar, compartir y borrar. Funciona sin internet.
+2. **Voz a texto**: Groq Whisper large v3 en español con tu clave gratis (también OpenAI `whisper-1` o Whisper en el propio teléfono con transformers.js). El audio se parte en trozos válidos de menos de 18 MB y 10 minutos, cortando entre paquetes Opus sin recodificar. Las marcas de tiempo se ajustan al audio completo. Cada trozo se guarda al terminar: si se corta internet, sigue sola cuando vuelve. El campo "materia o tema" se manda como pista para los términos técnicos. Tocas la hora de un párrafo y el audio salta ahí. Tiene buscador y exporta a TXT, SRT y MD.
+3. **Resumen**: con un modelo de Groq (por defecto `llama-3.3-70b-versatile`; en Ajustes puedes cargar la lista y elegir otro). Saca temas, puntos clave, definiciones, fórmulas, tareas y fechas, y preguntas de repaso. En clases largas primero toma notas por partes y luego hace el resumen final. Solo reintenta cuando el servicio pide esperar (error 429 o `Retry-After`).
+4. **Mapa de conceptos**: de cada resumen saca conceptos y relaciones ("X es parte de Y", "X se usa para Y"). Calcula un embedding para cada concepto en el teléfono (modelo multilingüe `paraphrase-multilingual-MiniLM-L12-v2`, ~120 MB que se descargan una vez) y une los parecidos aunque sean de materias distintas. Sin ese modelo usa trigramas de letras, que solo detectan nombres parecidos. Agrupa por materia, tema y subtema. Al tocar un concepto ves su definición, sus relaciones, los conceptos parecidos y las clases donde salió, con el minuto exacto del audio.
+
+Todo se guarda en el teléfono. Las claves también, y solo se envían a Groq u OpenAI.
+
+## Usarla en el celular
+
+El micrófono solo funciona con HTTPS, así que hay que publicarla en algún hosting:
+
+- **GitHub Pages**: en un repositorio privado necesita GitHub Pro. Si el repositorio es público: Settings → Pages → rama `main`, carpeta `/`.
+- **Netlify o Cloudflare Pages**: arrastrar la carpeta sirve, también desde un repositorio privado.
+
+En Chrome para Android: abre la página → menú ⋮ → **Instalar app**. Luego, en Ajustes, pega la clave de Groq (gratis en console.groq.com → API Keys).
+
+Consejos para clases de 2 horas:
+- Deja la app abierta y en primer plano. Chrome puede pausar el micrófono si cambias de app mucho rato.
+- La primera vez, Chrome pide guardar los datos de forma persistente: acepta, para que Android no los borre si falta espacio.
+
+## Desarrollo
+
+```bash
+npm install      # eslint
+npm test         # pruebas con node:test
+npm run lint     # eslint
+npm start        # servidor local en http://localhost:3000
+```
+
+| Archivo | Qué hace |
+|---|---|
+| `app.js` | Interfaz y flujo de grabar, transcribir, resumir y mapa |
+| `lib/recorder.js` | Micrófono, MediaRecorder Opus y medidor |
+| `lib/webm.js` | Lee el WebM y lo parte en trozos válidos sin recodificar |
+| `lib/ai.js` | Groq, OpenAI y modelos locales (transformers.js) |
+| `lib/text.js` | Tiempos, párrafos, exportación, reintentos y el grafo (lógica pura, con pruebas) |
+| `lib/graph.js` | Árbol y grafo interactivo en SVG |
+| `lib/db.js` | IndexedDB |
+| `sw.js` | Uso sin internet |
+
+## Límites conocidos
+
+- Whisper local corre en el hilo principal: la pantalla se traba mientras transcribe y en una clase de 2 h tarda bastante. Para clases largas conviene Groq.
+- El ícono es SVG. Si alguna versión de Chrome no ofrece instalarla, hay que agregar íconos PNG de 192 y 512 px.
+- Groq gratis permite unas 2 horas de audio por hora: una clase de 2 h puede quedar esperando al final; la app espera sola.

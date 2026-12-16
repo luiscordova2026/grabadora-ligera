@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f6feb">
+  <title>Grabadora ligera</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav>
+    <button data-view="grabar" aria-current="page">Grabar</button>
+    <button data-view="lista">Clases</button>
+    <button data-view="mapa">Mapa</button>
+    <button data-view="ajustes">Ajustes</button>
+  </nav>
+
+  <main>
+    <section id="grabar">
+      <label>Materia o tema <input id="subject" placeholder="Ej.: Base de Datos – normalización"></label>
+      <div class="row">
+        <label>Calidad
+          <select data-s="kbps">
+            <option value="16">16 kbps (solo voz, mínimo)</option>
+            <option value="24">24 kbps</option>
+            <option value="32">32 kbps</option>
+            <option value="48">48 kbps (recomendada)</option>
+            <option value="64">64 kbps</option>
+            <option value="96">96 kbps (música)</option>
+          </select>
+        </label>
+        <p id="estimate" class="muted"></p>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" data-s="noise"> Reducción de ruido</label>
+        <label class="check"><input type="checkbox" data-s="agc"> Volumen automático</label>
+        <label class="check"><input type="checkbox" data-s="stereo"> Estéreo</label>
+      </div>
+
+      <p id="clock" class="clock" aria-live="off">00:00</p>
+      <meter id="level" min="0" max="1" value="0" aria-label="Nivel del micrófono"></meter>
+      <p class="muted"><span id="size">0.0 MB</span> guardados</p>
+      <div class="row big">
+        <button id="rec" class="primary">● Grabar</button>
+        <button id="pause" disabled>Pausar</button>
+        <button id="stop" disabled>■ Detener</button>
+      </div>
+      <p class="muted">La pantalla se queda encendida mientras graba. Cada 3 s se guarda un trozo: si el navegador se cierra, la grabación se recupera al volver a abrir.</p>
+    </section>
+
+    <section id="lista" hidden>
+      <h2>Clases grabadas</h2>
+      <p id="storage" class="muted"></p>
+      <ul id="recs" class="cards"></ul>
+    </section>
+
+    <section id="detalle" hidden>
+      <h2 id="dName"></h2>
+      <audio id="player" controls preload="metadata"></audio>
+      <label>Materia o tema <input id="dSubject"></label>
+      <div class="row">
+        <button id="dRename">Renombrar</button>
+        <button id="dDownload">Descargar</button>
+        <button id="dShare">Compartir</button>
+        <button id="dDelete" class="danger">Borrar</button>
+      </div>
+
+      <h3>Transcripción</h3>
+      <div class="row">
+        <button id="dTranscribe" class="primary">Transcribir</button>
+        <span id="tStatus" class="muted" role="status"></span>
+      </div>
+      <div class="row">
+        <input id="tSearch" type="search" placeholder="Buscar en la transcripción" aria-label="Buscar en la transcripción">
+        <button data-export="txt">TXT</button>
+        <button data-export="srt">SRT</button>
+        <button data-export="md">MD</button>
+      </div>
+      <div id="transcript" class="transcript"></div>
+
+      <h3>Resumen</h3>
+      <div class="row">
+        <button id="dSummary" class="primary">Resumir</button>
+        <button id="dMap">Actualizar mapa</button>
+        <span id="sStatus" class="muted" role="status"></span>
+      </div>
+      <div id="summary" class="summary"></div>
+    </section>
+
+    <section id="mapa" hidden>
+      <h2>Mapa de conceptos</h2>
+      <p id="mapEmpty" class="muted">Todavía no hay conceptos. Resume una clase y aparecerán aquí.</p>
+      <div class="row">
+        <input id="mSearch" type="search" placeholder="Buscar concepto" aria-label="Buscar concepto">
+        <button id="zIn" aria-label="Acercar">+</button>
+        <button id="zOut" aria-label="Alejar">−</button>
+      </div>
+      <svg id="graph" role="img" aria-label="Grafo de conceptos"></svg>
+      <p class="legend muted"><span class="l-rel">relación</span> <span class="l-sim">parecido</span> <span class="l-cross">parecido entre materias</span></p>
+      <div id="concept" class="panel" hidden></div>
+      <h3>Árbol</h3>
+      <div id="tree"></div>
+    </section>
+
+    <section id="ajustes" hidden>
+      <h2>Ajustes</h2>
+      <label>Voz a texto
+        <select data-s="provider">
+          <option value="groq">Groq · Whisper large v3 (gratis, recomendado)</option>
+          <option value="openai">OpenAI · whisper-1</option>
+          <option value="local">En el teléfono · Whisper base (lento, sin internet)</option>
+        </select>
+      </label>
+      <label>Clave de Groq <input type="password" data-s="groqKey" autocomplete="off" placeholder="gsk_…"></label>
+      <p class="muted">Gratis en console.groq.com → API Keys. Se usa también para el resumen y el mapa.</p>
+      <label>Clave de OpenAI (opcional) <input type="password" data-s="openaiKey" autocomplete="off" placeholder="sk-…"></label>
+      <label>Modelo para resúmenes
+        <input data-s="chatModel" list="models">
+        <datalist id="models"></datalist>
+      </label>
+      <button id="loadModels">Cargar modelos de Groq</button>
+      <label class="check"><input type="checkbox" data-s="mlEmbed"> Embeddings con IA en el teléfono (descarga ~120 MB una vez)</label>
+      <label>Parecido mínimo para unir conceptos <input type="number" data-s="simThreshold" min="0.3" max="0.99" step="0.01"></label>
+      <p class="muted">Las claves se guardan solo en este teléfono.</p>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
