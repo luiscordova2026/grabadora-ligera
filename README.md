@@ -25,6 +25,10 @@ Cuenta: kbps × 0,45 = MB por hora. Estéreo usa los mismos kbps repartidos en 2
 3. **Resumen**: con un modelo de Groq (por defecto `llama-3.3-70b-versatile`; en Ajustes puedes cargar la lista y elegir otro). Saca temas, puntos clave, definiciones, fórmulas, tareas y fechas, y preguntas de repaso. En clases largas primero toma notas por partes y luego hace el resumen final. Solo reintenta cuando el servicio pide esperar (error 429 o `Retry-After`).
 4. **Mapa de conceptos**: de cada resumen saca conceptos y relaciones ("X es parte de Y", "X se usa para Y"). Calcula un embedding para cada concepto en el teléfono (modelo multilingüe `paraphrase-multilingual-MiniLM-L12-v2`, ~120 MB que se descargan una vez) y une los parecidos aunque sean de materias distintas. Sin ese modelo usa trigramas de letras, que solo detectan nombres parecidos. Agrupa por materia, tema y subtema. Al tocar un concepto ves su definición, sus relaciones, los conceptos parecidos y las clases donde salió, con el minuto exacto del audio.
 
+5. **Preguntar a mis clases** (pestaña Estudiar): escribes una pregunta y responde usando solo lo que se dijo en tus clases transcritas, con botones que te llevan a la clase y al minuto exacto. Busca por palabras, así que conviene usar los términos del profesor.
+6. **Repaso con tarjetas**: en una clase resumida, "Crear tarjetas" saca de 8 a 15 preguntas. En Estudiar las repasas con repetición espaciada: si la sabías vuelve en 1, 3, 7, 14, 30 y 60 días; si no, en 10 minutos.
+7. **Enviar a un compañero**: manda la transcripción y el resumen (sin audio, pesa poco) como archivo `.clase.json`. Tu compañero lo abre en su app con "Importar clase de un compañero" en Clases, y después puede preguntarle, crear tarjetas y sumarla a su mapa.
+
 Todo se guarda en el teléfono. Las claves también, y solo se envían a Groq u OpenAI.
 
 ## Usarla en el celular

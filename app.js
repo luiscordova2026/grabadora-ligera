@@ -24,6 +24,7 @@ function show(view) {
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
   if (view === 'lista') renderList();
   if (view === 'mapa') renderMap();
+  if (view === 'estudiar') nextCard();
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => show(b.dataset.view); });
 
@@ -120,7 +121,8 @@ async function renderList() {
   const recs = (await db.all('recordings')).filter(r => r.status === 'done').sort((a, b) => b.created - a.created);
   $('#recs').replaceChildren(...recs.map(r => {
     const li = document.createElement('li');
-    li.innerHTML = `<button class="link">${esc(r.name)}</button><small class="muted">${new Date(r.created).toLocaleString('es')} · ${T.fmtTime(r.duration)} · ${mb(r.size)}${r.subject ? ' · ' + esc(r.subject) : ''}</small>`;
+    const info = r.shared ? 'de un compañero' : `${T.fmtTime(r.duration)} · ${mb(r.size)}`;
+    li.innerHTML = `<button class="link">${esc(r.name)}</button><small class="muted">${new Date(r.created).toLocaleString('es')} · ${info}${r.subject ? ' · ' + esc(r.subject) : ''}</small>`;
     li.querySelector('button').onclick = () => openDetail(r.id);
     return li;
   }));
@@ -128,6 +130,23 @@ async function renderList() {
   const est = await navigator.storage?.estimate?.();
   if (est) $('#storage').textContent = `Usado: ${mb(est.usage)} de ${mb(est.quota)} disponibles.`;
 }
+
+$('#importBtn').onclick = () => $('#import').click();
+$('#import').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    if (f.size > 20e6) throw new Error('el archivo es demasiado grande.');
+    const x = T.parseShared(JSON.parse(await f.text()));
+    const old = await db.get('recordings', x.meta.id);
+    if (old && !old.shared) return alert('Esa clase ya es tuya: está en tu lista con su audio.');
+    await db.put('recordings', x.meta);
+    if (x.segments) await db.put('kv', { segments: x.segments }, 't:' + x.meta.id);
+    if (x.summary) await db.put('kv', { text: x.summary }, 's:' + x.meta.id);
+    openDetail(x.meta.id);
+  } catch (err) { alert('No se pudo importar: ' + err.message); }
+};
 
 // ---------- detalle
 let meta = null, blob = null, paras = [], pendingT = null;
@@ -151,7 +170,9 @@ async function openDetail(id, t) {
   blob = await db.get('blobs', id);
   if (player.src) URL.revokeObjectURL(player.src);
   pendingT = t ?? null;
-  player.src = URL.createObjectURL(blob);
+  // Las clases que manda un compañero llegan sin audio.
+  for (const el of [player, $('#dDownload'), $('#dShare'), $('#dTranscribe')]) el.hidden = !blob;
+  if (blob) player.src = URL.createObjectURL(blob); else player.removeAttribute('src');
   $('#dName').textContent = meta.name;
   $('#dSubject').value = meta.subject || '';
   $('#tStatus').textContent = $('#sStatus').textContent = $('#tSearch').value = '';
@@ -172,17 +193,27 @@ function download(data, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 $('#dDownload').onclick = () => download(blob, `${meta.name}.${ext()}`);
-$('#dShare').onclick = async () => {
-  const file = new File([blob], fileName(`${meta.name}.${ext()}`), { type: `audio/${ext()}` });
+async function shareFile(file) {
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: meta.name }); } catch { /* el usuario canceló */ }
-  } else download(blob, file.name);
+  } else download(file, file.name);
+}
+$('#dShare').onclick = () => shareFile(new File([blob], fileName(`${meta.name}.${ext()}`), { type: `audio/${ext()}` }));
+// Sin audio: pesa poco y el compañero lo abre en su app con "Importar clase".
+$('#dSend').onclick = async () => {
+  const t = await kvGet('t:'), s = await kvGet('s:');
+  if (!t?.segments) return alert('Primero transcribe la clase.');
+  const { id, name, subject, created, duration } = meta;
+  const data = JSON.stringify({ app: 'grabadora-ligera', v: 1, meta: { id, name, subject, created, duration }, segments: t.segments, summary: s?.text });
+  shareFile(new File([data], fileName(`${meta.name}.clase.json`), { type: 'application/json' }));
 };
 $('#dDelete').onclick = async () => {
   if (!confirm(`¿Borrar "${meta.name}" con su transcripción y resumen?`)) return;
   for (const [s, k] of [['recordings', meta.id], ['blobs', meta.id], ['kv', 't:' + meta.id], ['kv', 's:' + meta.id]]) await db.del(s, k);
   const g = await db.get('kv', 'graph');
   if (g) await db.put('kv', T.removeRecording(g, meta.id), 'graph');
+  const cards = await db.get('kv', 'cards');
+  if (cards) await db.put('kv', cards.filter(c => c.recId !== meta.id), 'cards');
   show('lista');
 };
 
@@ -298,6 +329,68 @@ async function addToMap(status) {
 const guard = fn => async () => { try { await fn(m => { $('#sStatus').textContent = m; }); } catch (e) { $('#sStatus').textContent = e.message; } };
 $('#dSummary').onclick = guard(summarize);
 $('#dMap').onclick = guard(addToMap);
+$('#dCards').onclick = guard(makeCards);
+
+async function makeCards(status) {
+  const s = await kvGet('s:');
+  if (!s?.text) throw new Error('Primero resume la clase.');
+  status('Creando tarjetas…');
+  const ex = T.extractJSON(await ai.chat(S, [{ role: 'system', content: ai.CARDS_PROMPT }, { role: 'user', content: s.text }], { json: true, onWait: status }));
+  const now = Date.now();
+  const fresh = (ex.tarjetas || []).filter(c => c?.pregunta && c?.respuesta).slice(0, 20)
+    .map(c => ({ id: crypto.randomUUID(), recId: meta.id, from: meta.name, q: String(c.pregunta), a: String(c.respuesta), box: 0, due: now }));
+  const cards = ((await db.get('kv', 'cards')) || []).filter(c => c.recId !== meta.id);
+  await db.put('kv', [...cards, ...fresh], 'cards');
+  status(`Listo: ${fresh.length} tarjetas en Estudiar.`);
+}
+
+// ---------- estudiar: preguntar a las clases y repaso
+let hits = [];
+$('#askForm').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('#askQ').value.trim(), status = m => { $('#askStatus').textContent = m; };
+  if (!q) return;
+  $('#answer').innerHTML = '';
+  try {
+    const docs = [];
+    for (const r of await db.all('recordings')) {
+      const t = await db.get('kv', 't:' + r.id);
+      if (t?.segments) docs.push({ recId: r.id, name: r.name, paras: T.toParagraphs(t.segments) });
+    }
+    hits = T.rankParagraphs(q, docs);
+    if (!hits.length) return status(docs.length ? 'No encontré eso en tus clases transcritas.' : 'Primero transcribe alguna clase.');
+    status('Buscando la respuesta…');
+    const ctx = hits.map((h, i) => `[${i + 1}] (${h.name}, ${T.fmtTime(h.start)}) ${h.text}`).join('\n\n');
+    const a = await ai.chat(S, [{ role: 'system', content: ai.ASK_PROMPT }, { role: 'user', content: `Fragmentos:\n${ctx}\n\nPregunta: ${q}` }], { onWait: status });
+    $('#answer').innerHTML = T.mdToHtml(a).replace(/\[(\d+)\]/g, (m, n) =>
+      hits[n - 1] ? `<button class="ts" data-i="${n - 1}">${esc(hits[n - 1].name)} · ${T.fmtTime(hits[n - 1].start)}</button>` : m);
+    status('');
+  } catch (err) { status(err.message); }
+};
+$('#answer').onclick = e => { const h = hits[e.target.closest('[data-i]')?.dataset.i]; if (h) openDetail(h.recId, h.start); };
+
+let card = null;
+const reveal = on => { $('#cardA').hidden = !on; $('#cardShow').hidden = on; $('#cardNo').hidden = $('#cardYes').hidden = !on; };
+async function nextCard() {
+  const cards = (await db.get('kv', 'cards')) || [], now = Date.now();
+  const due = cards.filter(c => c.due <= now).sort((a, b) => a.due - b.due);
+  $('#cardStatus').textContent = cards.length ? `${due.length} para repasar ahora · ${cards.length} en total` : 'Aún no hay tarjetas. En una clase resumida, toca "Crear tarjetas".';
+  card = due[0];
+  $('#card').hidden = !card;
+  if (!card) return;
+  $('#cardFrom').textContent = card.from;
+  $('#cardQ').textContent = card.q;
+  $('#cardA').textContent = card.a;
+  reveal(false);
+}
+async function grade(ok) {
+  const cards = (await db.get('kv', 'cards')) || [];
+  await db.put('kv', cards.map(c => (c.id === card.id ? T.reviewCard(c, ok) : c)), 'cards');
+  nextCard();
+}
+$('#cardShow').onclick = () => reveal(true);
+$('#cardYes').onclick = () => grade(true);
+$('#cardNo').onclick = () => grade(false);
 
 let zoom = () => {};
 $('#zIn').onclick = () => zoom(1 / 1.3);

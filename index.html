@@ -14,6 +14,7 @@
   <nav>
     <button data-view="grabar" aria-current="page">Grabar</button>
     <button data-view="lista">Clases</button>
+    <button data-view="estudiar">Estudiar</button>
     <button data-view="mapa">Mapa</button>
     <button data-view="ajustes">Ajustes</button>
   </nav>
@@ -54,6 +55,8 @@
     <section id="lista" hidden>
       <h2>Clases grabadas</h2>
       <p id="storage" class="muted"></p>
+      <button id="importBtn">Importar clase de un compañero</button>
+      <input id="import" type="file" accept=".json,application/json" hidden>
       <ul id="recs" class="cards"></ul>
     </section>
 
@@ -64,7 +67,8 @@
       <div class="row">
         <button id="dRename">Renombrar</button>
         <button id="dDownload">Descargar</button>
-        <button id="dShare">Compartir</button>
+        <button id="dShare">Compartir audio</button>
+        <button id="dSend">Enviar a un compañero</button>
         <button id="dDelete" class="danger">Borrar</button>
       </div>
 
@@ -85,9 +89,33 @@
       <div class="row">
         <button id="dSummary" class="primary">Resumir</button>
         <button id="dMap">Actualizar mapa</button>
+        <button id="dCards">Crear tarjetas</button>
         <span id="sStatus" class="muted" role="status"></span>
       </div>
       <div id="summary" class="summary"></div>
+    </section>
+
+    <section id="estudiar" hidden>
+      <h2>Preguntar a mis clases</h2>
+      <form id="askForm" class="row">
+        <input id="askQ" type="search" placeholder="Ej.: ¿Qué es la tercera forma normal?" aria-label="Pregunta">
+        <button class="primary">Preguntar</button>
+      </form>
+      <p id="askStatus" class="muted" role="status"></p>
+      <div id="answer" class="summary"></div>
+
+      <h2>Repaso</h2>
+      <p id="cardStatus" class="muted"></p>
+      <div id="card" class="panel" hidden>
+        <p class="muted" id="cardFrom"></p>
+        <p id="cardQ"></p>
+        <p id="cardA" hidden></p>
+        <div class="row">
+          <button id="cardShow" class="primary">Mostrar respuesta</button>
+          <button id="cardNo" hidden>No la sabía</button>
+          <button id="cardYes" class="primary" hidden>La sabía</button>
+        </div>
+      </div>
     </section>
 
     <section id="mapa" hidden>

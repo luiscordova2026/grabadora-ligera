@@ -1,7 +1,8 @@
+[hidden] { display: none !important; }
 :root { color-scheme: light dark; --accent: #1f6feb; --line: #8884; font: 16px/1.5 system-ui, sans-serif; }
 body { margin: 0; }
 nav { position: sticky; top: 0; z-index: 1; display: flex; background: Canvas; border-bottom: 1px solid var(--line); }
-nav button { flex: 1; border: 0; border-radius: 0; padding: .9rem .2rem; background: none; }
+nav button { flex: 1; font-size: .9rem; border: 0; border-radius: 0; padding: .9rem .2rem; background: none; }
 nav button[aria-current="page"] { color: var(--accent); box-shadow: inset 0 -3px var(--accent); font-weight: 600; }
 main { max-width: 720px; margin: auto; padding: 1rem; }
 label { display: block; margin: .6rem 0; }

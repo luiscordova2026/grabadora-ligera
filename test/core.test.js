@@ -143,3 +143,36 @@ test('buildModel arma el árbol y layout da posiciones finitas', () => {
   layout(m.nodes, m.edges, 50);
   assert.ok(m.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y)));
 });
+
+test('rankParagraphs ordena por palabras compartidas e ignora palabras vacías', () => {
+  const docs = [
+    { recId: 'a', name: 'BD', paras: [{ start: 0, text: 'Hoy vemos la normalización.' }, { start: 60, text: 'La tercera forma normal elimina dependencias transitivas.' }] },
+    { recId: 'b', name: 'Redes', paras: [{ start: 5, text: 'El modelo OSI tiene siete capas.' }] },
+  ];
+  const r = T.rankParagraphs('¿Para qué sirve la tercera forma normal?', docs);
+  assert.deepEqual(r.map(h => [h.recId, h.start, h.score]), [['a', 60, 3], ['a', 0, 1]]);
+  assert.equal(T.rankParagraphs('para como', docs).length, 0);
+});
+
+test('reviewCard sube de caja al acertar y vuelve a la 0 al fallar', () => {
+  const day = 864e5, c = { id: 'x', box: 0, due: 0 };
+  const a = T.reviewCard(c, true, 0);
+  assert.deepEqual([a.box, a.due], [1, day]);
+  const b = T.reviewCard({ ...a, box: 6 }, true, 0);
+  assert.deepEqual([b.box, b.due], [6, 60 * day]);
+  const f = T.reviewCard(b, false, 0);
+  assert.deepEqual([f.box, f.due], [0, 600000]);
+});
+
+test('parseShared acepta solo campos válidos y rechaza archivos ajenos', () => {
+  const x = T.parseShared({
+    app: 'grabadora-ligera', meta: { id: 'abc-1', name: 'Clase', subject: 5, evil: '<script>' },
+    segments: [{ start: 0, end: 2, text: 'hola', x: 1 }, { start: 'a', end: 1, text: 'mal' }], summary: '## Temas',
+  });
+  assert.deepEqual(x.segments, [{ start: 0, end: 2, text: 'hola' }]);
+  assert.equal(x.meta.subject, '');
+  assert.equal(x.meta.shared, true);
+  assert.equal('evil' in x.meta, false);
+  assert.throws(() => T.parseShared({ app: 'otra', meta: { id: 'a', name: 'b' } }));
+  assert.throws(() => T.parseShared({ app: 'grabadora-ligera', meta: { id: '../x', name: 'b' } }));
+});
