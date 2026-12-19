@@ -11,6 +11,24 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="install" hidden>
+    <button id="installBtn" class="primary">📲 Instalar app</button>
+    <p id="installHelp" class="muted" hidden>Tu navegador no ofreció la instalación automática. Ábrela en <b>Chrome</b> (no dentro de WhatsApp u otra app), toca <b>⋮</b> arriba a la derecha y elige <b>“Agregar a la pantalla principal”</b>. En Samsung Internet: menú <b>☰</b> → <b>Agregar página a</b> → <b>Pantalla de inicio</b>.</p>
+  </div>
+  <script>
+    // Inline y antes de app.js: Chrome puede lanzar beforeinstallprompt antes de que el módulo termine de cargar.
+    let installEvt = null;
+    const inst = document.getElementById('install');
+    if (!matchMedia('(display-mode: standalone)').matches) inst.hidden = false;
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+    addEventListener('appinstalled', () => { inst.hidden = true; });
+    document.getElementById('installBtn').onclick = async () => {
+      if (!installEvt) { document.getElementById('installHelp').hidden = false; return; }
+      installEvt.prompt();
+      if ((await installEvt.userChoice).outcome === 'accepted') inst.hidden = true;
+      installEvt = null;
+    };
+  </script>
   <nav>
     <button data-view="grabar" aria-current="page">Grabar</button>
     <button data-view="lista">Clases</button>

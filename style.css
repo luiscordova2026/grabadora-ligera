@@ -42,3 +42,4 @@ audio { width: 100%; }
 .panel { border: 1px solid var(--line); border-radius: .6rem; padding: .2rem 1rem 1rem; margin: 1rem 0; }
 details { margin-left: .8rem; } summary { cursor: pointer; padding: .2rem 0; }
 mark { background: #ffd33d88; color: inherit; }
+#install { padding: .75rem 1rem; text-align: center; } #install p { margin: .5rem 0 0; }
