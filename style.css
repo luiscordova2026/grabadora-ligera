@@ -1,21 +1,33 @@
 [hidden] { display: none !important; }
-:root { color-scheme: light dark; --accent: #1f6feb; --line: #8884; font: 16px/1.5 system-ui, sans-serif; }
+/* --accent es fondo de botones (blanco encima); --link es azul para texto, más claro en oscuro para llegar a 4.5:1. */
+:root { color-scheme: light dark; --accent: #1f6feb; --link: #1f6feb; --danger: #d1242f; --line: #8884; --tap: 2.75rem; font: 16px/1.5 system-ui, sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --link: #58a6ff; --danger: #ff7b72; } }
 body { margin: 0; }
+header { padding: .5rem 1rem 0; text-align: center; }
+h1 { font-size: 1.1rem; margin: 0; }
 nav { position: sticky; top: 0; z-index: 1; display: flex; background: Canvas; border-bottom: 1px solid var(--line); }
 nav button { flex: 1; font-size: .9rem; border: 0; border-radius: 0; padding: .9rem .2rem; background: none; }
-nav button[aria-current="page"] { color: var(--accent); box-shadow: inset 0 -3px var(--accent); font-weight: 600; }
+nav button[aria-current="page"] { color: var(--link); box-shadow: inset 0 -3px var(--link); font-weight: 600; }
 main { max-width: 720px; margin: auto; padding: 1rem; }
+section > h2:first-child { margin-top: .4rem; }
 label { display: block; margin: .6rem 0; }
-label.check { display: inline-flex; gap: .4rem; align-items: center; margin-right: 1rem; }
+label.check { display: inline-flex; gap: .5rem; align-items: center; margin: 0 1rem 0 0; min-height: var(--tap); }
+input[type=checkbox] { width: 1.25rem; height: 1.25rem; cursor: pointer; }
 input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; padding: .6rem; font: inherit; margin-top: .2rem; }
-.row input { display: inline-block; width: auto; flex: 1; margin: 0; }
-button { font: inherit; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid var(--line); background: ButtonFace; color: ButtonText; cursor: pointer; }
-button:disabled { opacity: .5; }
+.row > label.grow { flex: 1; margin: 0; }
+.row:has(> label.grow) { align-items: end; }
+button { font: inherit; min-height: var(--tap); padding: .6rem 1rem; border-radius: .5rem; border: 1px solid var(--line); background: ButtonFace; color: ButtonText; cursor: pointer; }
+button:hover:not(:disabled) { border-color: currentColor; }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-button.danger { color: #d1242f; }
-button.link { border: 0; padding: 0; background: none; color: var(--accent); text-align: left; font-weight: 600; }
+button.primary:hover:not(:disabled) { border-color: currentColor; }
+button.danger { color: var(--danger); background: Canvas; border-color: var(--danger); }
+button.link { border: 0; padding: 0 .2rem; background: none; color: var(--link); text-align: left; font-weight: 600; }
+button.link:hover:not(:disabled) { text-decoration: underline; }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0; }
-.row.big button { flex: 1; padding: 1rem; font-size: 1.1rem; }
+.row.big button { flex: 1; padding: 1rem .5rem; font-size: 1.1rem; white-space: nowrap; }
 .muted { opacity: .7; font-size: .9rem; }
 .clock { font-size: 3.5rem; font-variant-numeric: tabular-nums; text-align: center; margin: 1rem 0 .2rem; }
 meter { width: 100%; height: 1.2rem; }
@@ -24,7 +36,7 @@ meter { width: 100%; height: 1.2rem; }
 audio { width: 100%; }
 .transcript { max-height: 60vh; overflow: auto; }
 .transcript p { margin: .5rem 0; }
-.ts { padding: 0 .3rem; margin-right: .3rem; font-variant-numeric: tabular-nums; color: var(--accent); background: none; }
+.ts { min-width: var(--tap); padding: 0 .4rem; margin-right: .3rem; font-variant-numeric: tabular-nums; color: var(--link); background: none; }
 .summary h3 { margin-bottom: .2rem; }
 #graph { width: 100%; height: 60vh; border: 1px solid var(--line); border-radius: .6rem; touch-action: none; }
 #graph line { stroke: #8888; stroke-width: 1; }
@@ -35,11 +47,19 @@ audio { width: 100%; }
 #graph .n-m circle { fill: #8250df; } #graph .n-t circle { fill: #1a7f37; } #graph .n-s circle { fill: #4ac26b; }
 #graph .n-c circle { fill: var(--accent); }
 #graph .n-c { cursor: pointer; }
+/* El outline no se dibuja bien en elementos SVG: el foco se marca con el borde del círculo. */
+#graph g:focus { outline: none; }
+#graph g:focus-visible circle { stroke: CanvasText; stroke-width: 3; }
 #graph text { font-size: 9px; text-anchor: middle; fill: CanvasText; paint-order: stroke; stroke: Canvas; stroke-width: 3px; }
 #graph .n-m text { font-size: 13px; font-weight: 700; }
-.legend span::before { content: "— "; font-weight: 700; }
-.l-rel::before { color: #1f6feb; } .l-sim::before { color: #bf8700; } .l-cross::before { color: #e16f24; }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.legend span::before { content: ""; display: inline-block; vertical-align: middle; margin-right: .35rem; }
+.l-rel::before, .l-sim::before, .l-cross::before { width: 1.6em; border-top: 2px solid; }
+.l-rel::before { border-color: #1f6feb; } .l-sim::before { border-top-style: dashed; border-color: #bf8700; } .l-cross::before { border-top: 3px dashed #e16f24; }
+.l-m::before, .l-t::before, .l-s::before, .l-c::before { width: .8em; height: .8em; border-radius: 50%; }
+.l-m::before { background: #8250df; } .l-t::before { background: #1a7f37; } .l-s::before { background: #4ac26b; } .l-c::before { background: var(--accent); }
 .panel { border: 1px solid var(--line); border-radius: .6rem; padding: .2rem 1rem 1rem; margin: 1rem 0; }
-details { margin-left: .8rem; } summary { cursor: pointer; padding: .2rem 0; }
-mark { background: #ffd33d88; color: inherit; }
-#install { padding: .75rem 1rem; text-align: center; } #install p { margin: .5rem 0 0; }
+details { margin-left: .8rem; } summary { cursor: pointer; padding: .2rem 0; min-height: var(--tap); box-sizing: border-box; display: list-item; line-height: 2.4; }
+mark { background: #ffd33d; color: #000; }
+#install { padding: .75rem 1rem 0; text-align: center; } #install p { margin: .5rem 0 0; }
+@media (prefers-reduced-motion: reduce) { button:active:not(:disabled) { transform: none; } }

@@ -1,5 +1,5 @@
 // Funciona sin internet: guarda la app (y transformers.js de jsDelivr) y sirve primero desde caché.
-const CACHE = 'grabadora-ligera-v5';
+const CACHE = 'grabadora-ligera-v6';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'lib/db.js', 'lib/recorder.js', 'lib/webm.js', 'lib/text.js', 'lib/ai.js', 'lib/graph.js'];
 

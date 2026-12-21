@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#1f6feb">
   <title>Grabadora ligera</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
@@ -11,10 +11,13 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header>
+  <h1>Grabadora ligera</h1>
   <div id="install" hidden>
     <button id="installBtn" class="primary">📲 Instalar app</button>
-    <p id="installHelp" class="muted" hidden>Tu navegador no ofreció la instalación automática. Ábrela en <b>Chrome</b> (no dentro de WhatsApp u otra app), toca <b>⋮</b> arriba a la derecha y elige <b>“Agregar a la pantalla principal”</b>. En <b>Brave</b>: toca <b>⋮</b> (abajo a la derecha o arriba) → <b>“Agregar a pantalla de inicio”</b> o <b>“Instalar app”</b>. En Samsung Internet: menú <b>☰</b> → <b>Agregar página a</b> → <b>Pantalla de inicio</b>.</p>
+    <p id="installHelp" class="muted" hidden>Tu navegador no ofreció la instalación automática. Ábrela en <b>Chrome</b> (no dentro de WhatsApp u otra app), toca <b>⋮</b> arriba a la derecha y elige <b>“Agregar a la pantalla principal”</b>. En otro navegador, busca en su menú <b>“Instalar app”</b> o <b>“Agregar a pantalla de inicio”</b>.</p>
   </div>
+  </header>
   <script>
     // Inline y antes de app.js: Chrome puede lanzar beforeinstallprompt antes de que el módulo termine de cargar.
     let installEvt = null;
@@ -39,6 +42,7 @@
 
   <main>
     <section id="grabar">
+      <h2>Nueva grabación</h2>
       <label>Materia o tema <input id="subject" placeholder="Ej.: Base de Datos – normalización"></label>
       <div class="row">
         <label>Calidad
@@ -96,7 +100,7 @@
         <span id="tStatus" class="muted" role="status"></span>
       </div>
       <div class="row">
-        <input id="tSearch" type="search" placeholder="Buscar en la transcripción" aria-label="Buscar en la transcripción">
+        <label class="grow">Buscar en la transcripción <input id="tSearch" type="search"></label>
         <button data-export="txt">TXT</button>
         <button data-export="srt">SRT</button>
         <button data-export="md">MD</button>
@@ -116,7 +120,7 @@
     <section id="estudiar" hidden>
       <h2>Preguntar a mis clases</h2>
       <form id="askForm" class="row">
-        <input id="askQ" type="search" placeholder="Ej.: ¿Qué es la tercera forma normal?" aria-label="Pregunta">
+        <label class="grow">Tu pregunta <input id="askQ" type="search" placeholder="Ej.: ¿Qué es la tercera forma normal?"></label>
         <button class="primary">Preguntar</button>
       </form>
       <p id="askStatus" class="muted" role="status"></p>
@@ -140,12 +144,12 @@
       <h2>Mapa de conceptos</h2>
       <p id="mapEmpty" class="muted">Todavía no hay conceptos. Resume una clase y aparecerán aquí.</p>
       <div class="row">
-        <input id="mSearch" type="search" placeholder="Buscar concepto" aria-label="Buscar concepto">
+        <label class="grow">Buscar concepto <input id="mSearch" type="search"></label>
         <button id="zIn" aria-label="Acercar">+</button>
         <button id="zOut" aria-label="Alejar">−</button>
       </div>
       <svg id="graph" role="img" aria-label="Grafo de conceptos"></svg>
-      <p class="legend muted"><span class="l-rel">relación</span> <span class="l-sim">parecido</span> <span class="l-cross">parecido entre materias</span></p>
+      <p class="legend muted"><span class="l-m">materia</span> <span class="l-t">tema</span> <span class="l-s">subtema</span> <span class="l-c">concepto</span> <span class="l-rel">relación</span> <span class="l-sim">parecido</span> <span class="l-cross">parecido entre materias</span></p>
       <div id="concept" class="panel" hidden></div>
       <h3>Árbol</h3>
       <div id="tree"></div>
@@ -168,8 +172,8 @@
         <datalist id="models"></datalist>
       </label>
       <button id="loadModels">Cargar modelos de Groq</button>
-      <label class="check"><input type="checkbox" data-s="mlEmbed"> Embeddings con IA en el teléfono (descarga ~120 MB una vez)</label>
-      <label>Parecido mínimo para unir conceptos <input type="number" data-s="simThreshold" min="0.3" max="0.99" step="0.01"></label>
+      <label class="check"><input type="checkbox" data-s="mlEmbed"> Detectar conceptos parecidos con un modelo en el teléfono: más preciso, descarga ~120 MB una vez</label>
+      <label>Qué tan parecidos deben ser dos conceptos para unirlos en el mapa (0.3 une casi todo, 0.99 casi nada) <input type="number" data-s="simThreshold" min="0.3" max="0.99" step="0.01"></label>
       <p class="muted">Las claves se guardan solo en este teléfono.</p>
     </section>
   </main>

@@ -38,8 +38,11 @@ estimate();
 $('#subject').value = S.subject;
 $('#subject').onchange = () => { S.subject = $('#subject').value.trim(); save(); };
 $('#loadModels').onclick = async () => {
+  const b = $('#loadModels');
+  b.disabled = true; b.textContent = 'Cargando modelos…';
   try { $('#models').replaceChildren(...(await ai.listModels(S)).map(id => new Option(id, id))); alert('Modelos cargados: toca el campo para elegir.'); }
   catch (e) { alert(e.message); }
+  finally { b.disabled = false; b.textContent = 'Cargar modelos de Groq'; }
 };
 
 // ---------- grabación
@@ -260,13 +263,14 @@ async function transcribe() {
 async function runTranscribe() {
   if (busy) return;
   busy = true;
+  $('#dTranscribe').disabled = true;
   const id = meta.id;
   try { await transcribe(); if (meta.id === id) await renderTranscript(); }
   catch (e) {
     const offline = !navigator.onLine || e instanceof TypeError;
     $('#tStatus').textContent = offline ? 'Sin conexión: seguirá sola cuando vuelva internet.' : e.message;
     if (offline) addEventListener('online', () => meta.id === id && runTranscribe(), { once: true });
-  } finally { busy = false; }
+  } finally { busy = false; $('#dTranscribe').disabled = false; }
 }
 $('#dTranscribe').onclick = runTranscribe;
 
@@ -326,7 +330,13 @@ async function addToMap(status) {
   status(`Listo: ${conceptos.length} conceptos en el mapa.`);
 }
 
-const guard = fn => async () => { try { await fn(m => { $('#sStatus').textContent = m; }); } catch (e) { $('#sStatus').textContent = e.message; } };
+// Mientras una llamada a la IA trabaja, los tres botones quedan bloqueados: un doble toque lanzaba dos resúmenes.
+const aiBtns = ['#dSummary', '#dMap', '#dCards'];
+const guard = fn => async () => {
+  aiBtns.forEach(s => { $(s).disabled = true; });
+  try { await fn(m => { $('#sStatus').textContent = m; }); } catch (e) { $('#sStatus').textContent = e.message; }
+  finally { aiBtns.forEach(s => { $(s).disabled = false; }); }
+};
 $('#dSummary').onclick = guard(summarize);
 $('#dMap').onclick = guard(addToMap);
 $('#dCards').onclick = guard(makeCards);
@@ -440,11 +450,11 @@ async function showConcept(g, links, c) {
     <p>${esc(c.def || 'Sin definición.')}</p>
     ${rels.length ? `<h4>Relaciones</h4><ul>${rels.join('')}</ul>` : ''}
     ${sims.length ? `<h4>Conceptos parecidos</h4><ul>${sims.join('')}</ul>` : ''}
-    <h4>Aparece en</h4><ul>${occ.join('') || '<li class="muted">—</li>'}</ul>`;
+    <h4>Aparece en</h4><ul>${occ.join('') || '<li class="muted">Sin apariciones.</li>'}</ul>`;
   p.onclick = e => {
     const b = e.target.closest('button');
     if (b?.dataset.rec) openDetail(b.dataset.rec, +b.dataset.t);
     else if (b?.dataset.key) showConcept(g, links, g.concepts[b.dataset.key]);
   };
-  p.scrollIntoView({ behavior: 'smooth' });
+  p.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
