@@ -14,7 +14,7 @@
 - Opus en WebM: `MediaRecorder.OutputFormat.WEBM` + `AudioEncoder.OPUS`; nativo solo si API ≥ 29, si no usa la grabación web.
 - Archivo: `getFilesDir()/rec/<id>.webm`.
 - Permisos: `RECORD_AUDIO`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `POST_NOTIFICATIONS`; `foregroundServiceType="microphone"`.
-- Sin bundler: la web accede al plugin con `window.Capacitor.registerPlugin('Grabadora')`.
+- Sin bundler: la web accede al plugin con `window.Capacitor.Plugins.Grabadora`.
 - El service worker no se registra cuando `Capacitor.isNativePlatform()`.
 - Textos en español, como el resto de la app. Nombre de la app: "Grabadora ligera"; appId `io.github.grabadoraligera`.
 - La web en GitHub Pages no cambia de comportamiento.
@@ -63,7 +63,7 @@
 
 - [ ] **Step 1:** Escribir ambos archivos y el manifiesto.
 - [ ] **Step 2:** `npm run build:app && cd android && ./gradlew assembleDebug` → BUILD SUCCESSFUL.
-- [ ] **Step 3:** Emulador (API ≥ 29) o teléfono por adb: instalar APK, en DevTools remoto (`chrome://inspect` / `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`) ejecutar `const G = Capacitor.registerPlugin('Grabadora'); await G.start({id:'t1', kbps:48})`; aceptar permisos; ir a inicio 20 s; `await G.status()` → `state:'recording'`, `elapsed ≥ 20`; `await G.stop()`; `adb shell run-as io.github.grabadoraligera ls -l files/rec` → `t1.webm` > 0 bytes. Negar micrófono → `start` rechaza.
+- [ ] **Step 3:** Emulador (API ≥ 29) o teléfono por adb: instalar APK, en DevTools remoto (`chrome://inspect` / `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`) ejecutar `const G = Capacitor.Plugins.Grabadora; await G.start({id:'t1', kbps:48})`; aceptar permisos; ir a inicio 20 s; `await G.status()` → `state:'recording'`, `elapsed ≥ 20`; `await G.stop()`; `adb shell run-as io.github.grabadoraligera ls -l files/rec` → `t1.webm` > 0 bytes. Negar micrófono → `start` rechaza.
 - [ ] **Step 4:** Commit `Grabación nativa en servicio en primer plano`.
 
 ### Task 3: La web usa la grabación nativa
@@ -78,7 +78,7 @@
 - Registro en IndexedDB: `meta.native = true`, `meta.path`.
 
 Comportamiento en `app.js`:
-- `const G = window.Capacitor?.isNativePlatform() && Capacitor.registerPlugin('Grabadora')`; `useNative = G && (await G.available()).value`.
+- `const G = window.Capacitor?.isNativePlatform() && Capacitor.Plugins.Grabadora`; `useNative = G && (await G.available()).value`.
 - `startRec`: con `useNative` usa `startNativeRecorder` (sin `onData`; tamaño = no se muestra, o se omite) y no usa `interrupted` (el servicio no se corta).
 - Tick de 250 ms con nativo: reloj, nivel y pausa salen de `status()`; si `state === 'idle'` (detenida desde la notificación) → `finishRec()`.
 - `finalize(meta)`: si `meta.native`, el Blob viene de `nativeBlob(meta.path)` en vez de los trozos.
