@@ -103,3 +103,21 @@ Comportamiento en `app.js`:
 - [ ] **Step 1:** Textos.
 - [ ] **Step 2:** `npm run build:app && cd android && ./gradlew assembleDebug`; copiar la APK a `C:/Users/fryuk/Documents/grabadora-ligera.apk`.
 - [ ] **Step 3:** Commit `Instrucciones de la app Android` y push.
+
+### Task 5: Interfaz de nivel profesional (pedido del usuario: "algo por lo que la gente esté dispuesta a pagar")
+
+**Files:**
+- Modify: `style.css`, `index.html`, `app.js` (solo marcado/clases que la interfaz necesite; sin cambiar la lógica), `DESIGN.md`
+- Create/Modify: íconos y splash de Android en `android/app/src/main/res/` (a partir de `icon.svg`), color de barra de estado
+
+**Requisitos:**
+- Seguir `DESIGN.md` y las skills antislop (antislop, antislop-ui, antislop-human, antislop-layoutmobile, antislop-copywriting): contraste AA en claro y oscuro, toques ≥ 44 px, foco visible, sin aspecto genérico de IA.
+- Pantalla de grabación como pieza central: botón de grabar grande y claro, reloj grande, medidor de nivel, estado (grabando / en pausa / guardado) inequívoco.
+- Estados vacíos, de carga y de error cuidados en cada vista (lista, detalle, mapa, estudiar, ajustes).
+- Se respeta el área segura (`env(safe-area-inset-*)`) en la app; barra de estado del color del tema.
+- No romper ninguna función: `npm test`, `npm run lint` y el script de corte de micrófono en Edge headless siguen pasando; capturas a 390 px en claro y oscuro de cada vista sin desbordes ni errores de consola.
+
+- [ ] **Step 1:** Rediseño de `style.css`/`index.html` y actualizar `DESIGN.md` con las decisiones.
+- [ ] **Step 2:** Íconos adaptativos y splash de Android; `npm run build:app && ./gradlew assembleDebug`.
+- [ ] **Step 3:** Verificación: tests, lint, capturas 390 px claro/oscuro de las 5 vistas guardadas en el workspace.
+- [ ] **Step 4:** Commit `Interfaz profesional`.
