@@ -58,7 +58,8 @@ public class GrabadoraPlugin extends Plugin {
             call.reject("Permiso de micrófono denegado");
             return;
         }
-        doStart(call);
+        // El callback de permisos llega en el hilo principal; doStart espera al servicio y no puede bloquearlo.
+        getBridge().execute(() -> doStart(call));
     }
 
     private void doStart(PluginCall call) {
@@ -82,19 +83,26 @@ public class GrabadoraPlugin extends Plugin {
             call.reject("No se pudo iniciar la grabación: " + e.getMessage(), e);
             return;
         }
+        String fgErr = RecService.awaitForeground();
+        if (fgErr != null) {
+            call.reject(fgErr);
+            return;
+        }
         call.resolve(new JSObject().put("dir", RecService.dir));
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
-        if (RecService.pause(getContext())) call.resolve();
-        else call.reject("No hay una grabación en curso");
+        String err = RecService.pause(getContext());
+        if (err == null) call.resolve();
+        else call.reject(err);
     }
 
     @PluginMethod
     public void resume(PluginCall call) {
-        if (RecService.resume(getContext())) call.resolve();
-        else call.reject("No hay una grabación en pausa");
+        String err = RecService.resume(getContext());
+        if (err == null) call.resolve();
+        else call.reject(err);
     }
 
     @PluginMethod

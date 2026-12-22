@@ -23,6 +23,8 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Graba el micrófono en un servicio en primer plano para que siga con la pantalla apagada o la app cerrada.
@@ -38,6 +40,7 @@ public class RecService extends Service {
     static final long SEGMENT_MS = 120_000;
     private static final String CHANNEL = "grabacion";
     private static final int NOTIF_ID = 1;
+    private static final String FG_DENIED = "Android no permitió grabar en segundo plano; abre la app y vuelve a intentar";
 
     // Estado compartido con GrabadoraPlugin; se escribe bajo el lock de la clase.
     static volatile String state = "idle";
@@ -49,6 +52,11 @@ public class RecService extends Service {
     private static int kbps;
     private static long startedAt, pausedTotal, haltAt, segStartElapsed;
     private static volatile RecService instance;
+    // Resultado de startForeground para el begin en curso: null = bien.
+    private static volatile CountDownLatch fgLatch;
+    private static volatile String fgError;
+    // Se pone al pedir nosotros stopSelf: su onDestroy llega después y no debe cerrar una grabación nueva.
+    private volatile boolean selfStopped;
 
     // WebM no admite setNextOutputFile (StagefrightRecorder solo lo implementa en MP4), así que se rota
     // cerrando el MediaRecorder y abriendo otro: queda un hueco breve entre segmentos.
@@ -71,8 +79,9 @@ public class RecService extends Service {
         appCtx = ctx.getApplicationContext();
         kbps = newKbps;
         File d = new File(appCtx.getFilesDir(), "rec/" + newId);
-        File[] old = d.listFiles();
-        if (old != null) for (File f : old) f.delete();
+        String[] old = d.list();
+        // Nunca se borra audio: un id repetido se rechaza.
+        if (old != null && old.length > 0) throw new IllegalStateException("Ya existe una grabación con ese id");
         d.mkdirs();
         paths.clear();
         id = newId;
@@ -88,14 +97,33 @@ public class RecService extends Service {
             throw e;
         }
         state = "recording";
+        fgError = null;
+        fgLatch = new CountDownLatch(1);
         try {
             ContextCompat.startForegroundService(appCtx, new Intent(appCtx, RecService.class).setAction(ACTION_START));
         } catch (RuntimeException e) {
+            // Android 12+ no deja iniciarlo con la app en segundo plano.
             finish(appCtx);
-            throw e;
+            discard();
+            throw new IllegalStateException(FG_DENIED, e);
         }
         main.removeCallbacks(tick);
         main.postDelayed(tick, 1000);
+    }
+
+    /**
+     * Espera a que el servicio pase a primer plano (sin el lock: onStartCommand lo necesita).
+     * Devuelve el error si Android no lo permitió; la grabación ya quedó cerrada.
+     */
+    static String awaitForeground() {
+        CountDownLatch l = fgLatch;
+        if (l == null) return null;
+        try {
+            l.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return fgError;
     }
 
     /** Crea y arranca un MediaRecorder sobre el segmento n; lo agrega a paths. */
@@ -148,23 +176,35 @@ public class RecService extends Service {
         }
     }
 
-    static synchronized boolean pause(Context ctx) {
-        if (!"recording".equals(state)) return false;
-        recorder.pause();
+    /** null si pausó; si no, el mensaje de error. */
+    static synchronized String pause(Context ctx) {
+        if (!"recording".equals(state)) return "No hay una grabación en curso";
+        try {
+            recorder.pause();
+        } catch (RuntimeException e) {
+            finish(ctx);
+            return "No se pudo pausar; se guardó lo grabado";
+        }
         haltAt = SystemClock.elapsedRealtime();
         state = "paused";
         notifyUpdate(ctx);
-        return true;
+        return null;
     }
 
-    static synchronized boolean resume(Context ctx) {
-        if (!"paused".equals(state)) return false;
-        recorder.resume();
+    /** null si continuó; si no, el mensaje de error. */
+    static synchronized String resume(Context ctx) {
+        if (!"paused".equals(state)) return "No hay una grabación en pausa";
+        try {
+            recorder.resume();
+        } catch (RuntimeException e) {
+            finish(ctx);
+            return "No se pudo continuar; se guardó lo grabado";
+        }
         pausedTotal += SystemClock.elapsedRealtime() - haltAt;
         haltAt = 0;
         state = "recording";
         notifyUpdate(ctx);
-        return true;
+        return null;
     }
 
     /** Cierra el segmento en curso y apaga el servicio. id y paths quedan hasta el próximo begin. */
@@ -177,11 +217,15 @@ public class RecService extends Service {
         }
         state = "idle";
         RecService s = instance;
-        if (s != null) {
-            ServiceCompat.stopForeground(s, ServiceCompat.STOP_FOREGROUND_REMOVE);
-            s.stopSelf();
-        }
+        if (s != null) s.stopNow();
         return paths();
+    }
+
+    /** Borra lo poco que grabó un start que se rechazó (JS nunca supo de él), para poder reintentar con el mismo id. */
+    private static void discard() {
+        for (String p : paths) new File(p).delete();
+        paths.clear();
+        if (dir != null) new File(dir).delete();
     }
 
     static synchronized List<String> paths() {
@@ -214,27 +258,42 @@ public class RecService extends Service {
         else if (ACTION_STOP.equals(action)) finish(this);
         else {
             // startForeground siempre, aunque se haya detenido entre tanto: si no, Android cierra la app.
-            ServiceCompat.startForeground(
-                this,
-                NOTIF_ID,
-                build(this),
-                Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0
-            );
-            synchronized (RecService.class) {
-                if ("idle".equals(state)) {
-                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-                    stopSelf();
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIF_ID,
+                    build(this),
+                    Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0
+                );
+            } catch (RuntimeException e) {
+                // Android 14+: sin la app en primer plano no deja iniciar un servicio de micrófono.
+                fgError = FG_DENIED;
+                synchronized (RecService.class) {
+                    finish(this);
+                    discard();
                 }
+            }
+            CountDownLatch l = fgLatch;
+            if (l != null) l.countDown();
+            synchronized (RecService.class) {
+                if ("idle".equals(state)) stopNow();
             }
         }
         // Un servicio reiniciado ya no tendría el MediaRecorder.
         return START_NOT_STICKY;
     }
 
+    private void stopNow() {
+        selfStopped = true;
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
     @Override
     public void onDestroy() {
-        instance = null;
-        finish(this);
+        if (instance == this) instance = null;
+        // Solo si lo detuvo el sistema: si lo pedimos nosotros, puede haber ya otra grabación en curso.
+        if (!selfStopped) finish(this);
         super.onDestroy();
     }
 
