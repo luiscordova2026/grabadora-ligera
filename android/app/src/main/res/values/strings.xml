@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Grabadora ligera</string>
+    <string name="title_activity_main">Grabadora ligera</string>
+    <string name="package_name">io.github.grabadoraligera</string>
+    <string name="custom_url_scheme">io.github.grabadoraligera</string>
+</resources>

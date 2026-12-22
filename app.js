@@ -16,7 +16,7 @@ const DEFAULTS = {
 const S = { ...DEFAULTS, ...(await db.get('kv', 'settings')) };
 const save = () => db.put('kv', S, 'settings');
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform()) navigator.serviceWorker.register('sw.js');
 
 // ---------- navegación y ajustes
 function show(view) {

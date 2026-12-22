@@ -7,11 +7,18 @@
   "scripts": {
     "test": "node --test",
     "lint": "eslint .",
+    "build:www": "node scripts/build-www.mjs",
+    "build:app": "npm run build:www && npx cap sync android",
     "start": "npx --yes serve ."
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
   }
 }

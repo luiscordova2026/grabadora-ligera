@@ -176,3 +176,8 @@ test('parseShared acepta solo campos válidos y rechaza archivos ajenos', () => 
   assert.throws(() => T.parseShared({ app: 'otra', meta: { id: 'a', name: 'b' } }));
   assert.throws(() => T.parseShared({ app: 'grabadora-ligera', meta: { id: '../x', name: 'b' } }));
 });
+
+import { shellFiles } from '../scripts/build-www.mjs';
+test('shellFiles lee la lista de sw.js', () => {
+  assert.deepEqual(shellFiles("const SHELL = ['./', 'index.html', 'lib/db.js'];"), ['index.html', 'lib/db.js']);
+});
