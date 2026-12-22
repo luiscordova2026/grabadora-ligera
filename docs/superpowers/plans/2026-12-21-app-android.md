@@ -102,7 +102,11 @@ Comportamiento en `app.js`:
 
 - [ ] **Step 1:** Textos.
 - [ ] **Step 2:** `npm run build:app && cd android && ./gradlew assembleDebug`; copiar la APK a `C:/Users/fryuk/Documents/grabadora-ligera.apk`.
-- [ ] **Step 3:** Commit `Instrucciones de la app Android` y push.
+- [ ] **Step 3:** Pedido del usuario (lo probará en un Xiaomi): que sea fácil saber qué instalar.
+  - Release de GitHub con tag `android-v1.0.0`, título "Grabadora ligera para Android", con un solo archivo `grabadora-ligera.apk` (`gh release create ... --latest`). Enlace fijo: `https://github.com/luiscordova2026/grabadora-ligera/releases/latest/download/grabadora-ligera.apk`.
+  - Botón destacado "Descargar app para Android" en la web (`index.html`, visible solo en Android y fuera de la app nativa) y al principio del README, con ese enlace.
+  - Pasos para Xiaomi en README y en la ayuda de la app: permitir "Instalar apps desconocidas", Ajustes → Apps → Grabadora ligera → Ahorro de batería → "Sin restricciones" y activar "Inicio automático".
+- [ ] **Step 4:** Commit `Instrucciones de la app Android`, merge de `app-android` a `main` y push (Pages publica el botón).
 
 ### Task 5: Interfaz de nivel profesional (pedido del usuario: "algo por lo que la gente esté dispuesta a pagar")
 
