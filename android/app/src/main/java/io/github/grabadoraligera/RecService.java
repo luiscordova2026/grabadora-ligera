@@ -10,42 +10,98 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.media.MediaRecorder;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
-/** Graba el micrófono en un servicio en primer plano para que siga con la pantalla apagada o la app cerrada. */
+/**
+ * Graba el micrófono en un servicio en primer plano para que siga con la pantalla apagada o la app cerrada.
+ * Graba en segmentos WebM: el muxer de Android solo escribe el archivo al cerrarlo, así que si el proceso
+ * muere se pierde como mucho el segmento en curso.
+ */
 public class RecService extends Service {
 
     static final String ACTION_START = "START";
     static final String ACTION_PAUSE = "PAUSE";
     static final String ACTION_RESUME = "RESUME";
     static final String ACTION_STOP = "STOP";
+    static final long SEGMENT_MS = 120_000;
     private static final String CHANNEL = "grabacion";
     private static final int NOTIF_ID = 1;
 
     // Estado compartido con GrabadoraPlugin; se escribe bajo el lock de la clase.
     static volatile String state = "idle";
     static volatile String id = null;
-    static volatile String path = null;
+    static volatile String dir = null;
+    private static final List<String> paths = new ArrayList<>();
     private static MediaRecorder recorder;
-    private static long startedAt, pausedTotal, haltAt;
+    private static Context appCtx;
+    private static int kbps;
+    private static long startedAt, pausedTotal, haltAt, segStartElapsed;
     private static volatile RecService instance;
+
+    // WebM no admite setNextOutputFile (StagefrightRecorder solo lo implementa en MP4), así que se rota
+    // cerrando el MediaRecorder y abriendo otro: queda un hueco breve entre segmentos.
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            synchronized (RecService.class) {
+                if ("idle".equals(state)) return;
+                if ("recording".equals(state) && elapsedMs() - segStartElapsed >= SEGMENT_MS) rotate();
+                if (!"idle".equals(state)) main.postDelayed(this, 1000);
+            }
+        }
+    };
 
     // ---- API estática que usa el plugin ----
 
-    static synchronized void begin(Context ctx, String newId, int kbps) throws Exception {
+    static synchronized void begin(Context ctx, String newId, int newKbps) throws Exception {
         if (!"idle".equals(state)) throw new IllegalStateException("Ya hay una grabación en curso");
-        Context app = ctx.getApplicationContext();
-        File dir = new File(app.getFilesDir(), "rec");
-        dir.mkdirs();
-        File file = new File(dir, newId + ".webm");
-        file.delete();
-        MediaRecorder r = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(app) : new MediaRecorder();
+        appCtx = ctx.getApplicationContext();
+        kbps = newKbps;
+        File d = new File(appCtx.getFilesDir(), "rec/" + newId);
+        File[] old = d.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        d.mkdirs();
+        paths.clear();
+        id = newId;
+        dir = d.getAbsolutePath();
+        startedAt = SystemClock.elapsedRealtime();
+        pausedTotal = 0;
+        haltAt = 0;
+        segStartElapsed = 0;
+        try {
+            recorder = open(0);
+        } catch (Exception e) {
+            startedAt = 0;
+            throw e;
+        }
+        state = "recording";
+        try {
+            ContextCompat.startForegroundService(appCtx, new Intent(appCtx, RecService.class).setAction(ACTION_START));
+        } catch (RuntimeException e) {
+            finish(appCtx);
+            throw e;
+        }
+        main.removeCallbacks(tick);
+        main.postDelayed(tick, 1000);
+    }
+
+    /** Crea y arranca un MediaRecorder sobre el segmento n; lo agrega a paths. */
+    private static MediaRecorder open(int n) throws Exception {
+        File file = new File(dir, String.format(Locale.ROOT, "%03d.webm", n));
+        MediaRecorder r = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(appCtx) : new MediaRecorder();
         try {
             r.setAudioSource(MediaRecorder.AudioSource.MIC);
             r.setOutputFormat(MediaRecorder.OutputFormat.WEBM);
@@ -54,7 +110,11 @@ public class RecService extends Service {
             r.setAudioSamplingRate(48000);
             r.setAudioEncodingBitRate(kbps * 1000);
             r.setOutputFile(file.getAbsolutePath());
-            r.setOnErrorListener((mr, what, extra) -> finish(app));
+            r.setOnErrorListener((mr, what, extra) -> {
+                synchronized (RecService.class) {
+                    if (mr == recorder) finish(appCtx);
+                }
+            });
             r.prepare();
             r.start();
         } catch (Exception e) {
@@ -62,18 +122,29 @@ public class RecService extends Service {
             file.delete();
             throw e;
         }
-        recorder = r;
-        id = newId;
-        path = file.getAbsolutePath();
-        startedAt = SystemClock.elapsedRealtime();
-        pausedTotal = 0;
-        haltAt = 0;
-        state = "recording";
+        paths.add(file.getAbsolutePath());
+        return r;
+    }
+
+    private static void close(MediaRecorder r) {
         try {
-            ContextCompat.startForegroundService(app, new Intent(app, RecService.class).setAction(ACTION_START));
-        } catch (RuntimeException e) {
-            finish(app);
-            throw e;
+            r.stop();
+        } catch (RuntimeException ignored) {
+            // stop() falla si no llegó a grabar datos; el archivo queda igual.
+        }
+        r.release();
+    }
+
+    private static void rotate() {
+        long t0 = SystemClock.elapsedRealtime();
+        close(recorder);
+        recorder = null;
+        try {
+            recorder = open(paths.size());
+            segStartElapsed = elapsedMs();
+            Log.i("RecService", "rotate gap ms=" + (SystemClock.elapsedRealtime() - t0));
+        } catch (Exception e) {
+            finish(appCtx);
         }
     }
 
@@ -96,16 +167,12 @@ public class RecService extends Service {
         return true;
     }
 
-    /** Cierra el archivo y apaga el servicio. id y path quedan hasta el próximo begin. */
-    static synchronized String finish(Context ctx) {
+    /** Cierra el segmento en curso y apaga el servicio. id y paths quedan hasta el próximo begin. */
+    static synchronized List<String> finish(Context ctx) {
+        main.removeCallbacks(tick);
         if (recorder != null) {
             if (haltAt == 0) haltAt = SystemClock.elapsedRealtime();
-            try {
-                recorder.stop();
-            } catch (RuntimeException ignored) {
-                // stop() falla si no llegó a grabar datos; el archivo queda igual.
-            }
-            recorder.release();
+            close(recorder);
             recorder = null;
         }
         state = "idle";
@@ -114,7 +181,11 @@ public class RecService extends Service {
             ServiceCompat.stopForeground(s, ServiceCompat.STOP_FOREGROUND_REMOVE);
             s.stopSelf();
         }
-        return path;
+        return paths();
+    }
+
+    static synchronized List<String> paths() {
+        return new ArrayList<>(paths);
     }
 
     static synchronized long elapsedMs() {
@@ -123,7 +194,7 @@ public class RecService extends Service {
     }
 
     static synchronized double level() {
-        if (!"recording".equals(state)) return 0;
+        if (!"recording".equals(state) || recorder == null) return 0;
         return Math.min(1.0, recorder.getMaxAmplitude() / 32767.0);
     }
 

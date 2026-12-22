@@ -2,6 +2,7 @@ package io.github.grabadoraligera;
 
 import android.Manifest;
 import android.os.Build;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -81,7 +82,7 @@ public class GrabadoraPlugin extends Plugin {
             call.reject("No se pudo iniciar la grabación: " + e.getMessage(), e);
             return;
         }
-        call.resolve(new JSObject().put("path", RecService.path));
+        call.resolve(new JSObject().put("dir", RecService.dir));
     }
 
     @PluginMethod
@@ -98,8 +99,7 @@ public class GrabadoraPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        String p = RecService.finish(getContext());
-        call.resolve(new JSObject().put("path", p == null ? JSONObject.NULL : p));
+        call.resolve(new JSObject().put("paths", new JSArray(RecService.finish(getContext()))));
     }
 
     @PluginMethod
@@ -110,7 +110,7 @@ public class GrabadoraPlugin extends Plugin {
             r.put("id", RecService.id == null ? JSONObject.NULL : RecService.id);
             r.put("elapsed", RecService.elapsedMs() / 1000.0);
             r.put("level", RecService.level());
-            r.put("path", RecService.path == null ? JSONObject.NULL : RecService.path);
+            r.put("paths", new JSArray(RecService.paths()));
         }
         call.resolve(r);
     }
