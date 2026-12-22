@@ -49,14 +49,22 @@ $('#loadModels').onclick = async () => {
 let cur = null;
 const elapsed = () => (Date.now() - cur.t0 - cur.paused - (cur.pauseAt ? Date.now() - cur.pauseAt : 0)) / 1000;
 const lockScreen = async () => { try { cur.wake = await navigator.wakeLock?.request('screen'); } catch { /* sin wake lock */ } };
-document.addEventListener('visibilitychange', () => { if (cur && document.visibilityState === 'visible') lockScreen(); });
+let resumePart = 0; // parte que falta empezar cuando la app vuelva a verse
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (cur) lockScreen();
+  else if (resumePart) startRec(resumePart);
+});
 addEventListener('beforeunload', e => { if (cur) e.preventDefault(); });
 
-$('#rec').onclick = async () => {
+$('#rec').onclick = () => { $('#recNote').textContent = ''; startRec(1); };
+
+async function startRec(part) {
   if (cur) return;
+  resumePart = 0;
   navigator.storage?.persist?.();
   const meta = {
-    id: crypto.randomUUID(), name: `Clase ${new Date().toLocaleString('es')}`, created: Date.now(),
+    id: crypto.randomUUID(), name: `Clase ${new Date().toLocaleString('es')}${part > 1 ? ` (parte ${part})` : ''}`, created: Date.now(),
     duration: 0, size: 0, kbps: S.kbps, subject: S.subject, status: 'recording',
   };
   let seq = 0, writes = Promise.resolve();
@@ -71,6 +79,7 @@ $('#rec').onclick = async () => {
           await db.put('recordings', meta);
         }).catch(e => alert('No se pudo guardar un trozo: ' + e.message));
       },
+      onEnd: () => interrupted(part + 1),
     });
     cur = { r, meta, t0: Date.now(), paused: 0, pauseAt: 0, writes: () => writes };
   } catch (e) { alert('No se pudo usar el micrófono: ' + e.message); return; }
@@ -82,14 +91,16 @@ $('#rec').onclick = async () => {
     $('#level').value = cur.pauseAt ? 0 : cur.r.level();
   }, 250);
   $('#rec').disabled = true; $('#pause').disabled = $('#stop').disabled = false;
-};
+}
 
 $('#pause').onclick = () => {
   if (cur.pauseAt) { cur.r.resume(); cur.paused += Date.now() - cur.pauseAt; cur.pauseAt = 0; $('#pause').textContent = 'Pausar'; }
   else { cur.r.pause(); cur.pauseAt = Date.now(); $('#pause').textContent = 'Continuar'; }
 };
 
-$('#stop').onclick = async () => {
+$('#stop').onclick = async () => openDetail((await finishRec()).id);
+
+async function finishRec() {
   $('#stop').disabled = $('#pause').disabled = true;
   const { meta } = cur, dur = elapsed();
   await cur.r.stop();
@@ -100,8 +111,18 @@ $('#stop').onclick = async () => {
   meta.duration = dur;
   await finalize(meta);
   $('#rec').disabled = false; $('#pause').textContent = 'Pausar'; $('#clock').textContent = '00:00'; $('#level').value = 0;
-  openDetail(meta.id);
-};
+  return meta;
+}
+
+/** El sistema cortó el micrófono: guarda lo grabado y sigue en una parte nueva apenas se pueda. */
+async function interrupted(part) {
+  if (!cur) return;
+  await finishRec();
+  $('#recNote').textContent = `El teléfono cortó el micrófono. Lo grabado quedó guardado y la grabación sigue en la “parte ${part}”.`;
+  navigator.vibrate?.(300);
+  // Sin la app a la vista el navegador no deja abrir el micrófono: espera a que vuelva.
+  if (document.visibilityState === 'visible') startRec(part); else resumePart = part;
+}
 
 /** Une los trozos en un solo audio. Primero guarda el audio y después borra los trozos. */
 async function finalize(meta, recovered) {
