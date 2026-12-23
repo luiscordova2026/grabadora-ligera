@@ -1,6 +1,8 @@
 # Grabadora ligera
 
-App web instalable (PWA) para grabar clases largas en Android con Chrome, gastando poco espacio, y después transcribirlas, resumirlas y sumarlas a un mapa de conceptos. Es HTML/CSS/JS sin build.
+**[Descargar la app para Android](https://github.com/luiscordova2026/grabadora-ligera/releases/latest/download/grabadora-ligera.apk)** (`grabadora-ligera.apk`). Es la que sigue grabando con la pantalla apagada.
+
+App de Android y app web instalable (PWA) para grabar clases largas gastando poco espacio, y después transcribirlas, resumirlas y sumarlas a un mapa de conceptos. Es HTML/CSS/JS sin build.
 
 La grabadora nativa de Android pesa ~100 MB por hora. Esta graba en **Opus** (WebM): a 48 kbps mono son **~22 MB por hora**, unos **43 MB por clase de 2 horas**.
 
@@ -31,7 +33,19 @@ Cuenta: kbps × 0,45 = MB por hora. Estéreo usa los mismos kbps repartidos en 2
 
 Todo se guarda en el teléfono. Las claves también, y solo se envían a Groq u OpenAI.
 
-## Usarla en el celular
+## App Android
+
+1. Descarga `grabadora-ligera.apk` con el enlace de arriba y ábrelo. Si Android lo pide, permite "Instalar apps desconocidas" para tu navegador.
+2. Al grabar por primera vez, acepta el micrófono y las notificaciones.
+3. Para que el teléfono no la cierre: Ajustes → Apps → Grabadora ligera → Ahorro de batería → **Sin restricciones**. En Xiaomi, activa también **Inicio automático**.
+
+La grabación sigue con la pantalla apagada, en otra app o con la app cerrada, y se controla desde la notificación. El audio se guarda en segmentos de 2 minutos: si Android mata la app, se pierde como mucho el último. Entre segmentos queda un hueco de menos de 1 segundo. Necesita Android 10 para grabar así; en Android 8 y 9 usa la grabación web.
+
+Las clases grabadas en el navegador no pasan a la app.
+
+Para compilarla: JDK 21 y el SDK de Android, `npm run build:app` y, dentro de `android/`, `./gradlew assembleDebug`. La APK va firmada con la clave de depuración de la PC donde se compila: una hecha en otra máquina no se instala encima sin desinstalar antes, y desinstalar borra las clases.
+
+## Usar la versión web
 
 El micrófono solo funciona con HTTPS, así que hay que publicarla en algún hosting:
 
@@ -63,6 +77,7 @@ npm start        # servidor local en http://localhost:3000
 | `lib/graph.js` | Árbol y grafo interactivo en SVG |
 | `lib/db.js` | IndexedDB |
 | `sw.js` | Uso sin internet |
+| `android/` | App Android (Capacitor) con la grabación nativa en `RecService.java` |
 
 ## Límites conocidos
 

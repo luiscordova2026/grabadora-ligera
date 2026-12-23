@@ -1,6 +1,6 @@
 import * as db from './lib/db.js';
-import { startRecorder } from './lib/recorder.js';
-import { parseWebm, planPieces, buildPiece } from './lib/webm.js';
+import { startRecorder, startNativeRecorder, nativeControls, planResume, readSegments } from './lib/recorder.js';
+import { parseWebm, planPieces, buildPiece, mergeWebm } from './lib/webm.js';
 import * as T from './lib/text.js';
 import * as ai from './lib/ai.js';
 import { buildModel, layout, drawGraph } from './lib/graph.js';
@@ -21,11 +21,17 @@ if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform()) navig
 // ---------- navegación y ajustes
 function show(view) {
   document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== view; });
-  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
-  if (view === 'lista') renderList();
-  if (view === 'mapa') renderMap();
-  if (view === 'estudiar') nextCard();
+  const tab = view === 'detalle' ? 'lista' : view;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.view === tab ? 'page' : 'false'));
+  scrollTo(0, 0);
+  $('#viewError').hidden = true;
+  ({ lista: renderList, mapa: renderMap, estudiar: nextCard })[view]?.().catch(e => {
+    $('#viewError').textContent = `No se pudieron leer tus datos: ${e.message}. Cierra la app y vuelve a abrirla.`;
+    $('#viewError').hidden = false;
+  });
 }
+$('#goRec').onclick = () => show('grabar');
+$('#goList').onclick = $('#dBack').onclick = () => show('lista');
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => show(b.dataset.view); });
 
 const estimate = () => { $('#estimate').textContent = `≈ ${(S.kbps * 0.45).toFixed(1)} MB por hora · ${Math.round(S.kbps * 0.9)} MB por clase de 2 h`; };
@@ -46,13 +52,33 @@ $('#loadModels').onclick = async () => {
 };
 
 // ---------- grabación
+// En la app de Android graba un servicio nativo: sigue con la pantalla apagada y sin la app abierta.
+const G = window.Capacitor?.isNativePlatform() ? window.Capacitor.Plugins.Grabadora : null;
+const useNative = !!G && (await G.available().then(r => r.value, () => false));
+document.documentElement.dataset.rec = useNative ? 'native' : 'web';
 let cur = null;
-const elapsed = () => (Date.now() - cur.t0 - cur.paused - (cur.pauseAt ? Date.now() - cur.pauseAt : 0)) / 1000;
+const STATES = { idle: 'Lista para grabar', starting: 'Abriendo el micrófono…', recording: 'Grabando', paused: 'En pausa', saving: 'Guardando la clase…', saved: 'Clase guardada' };
+function setState(s) {
+  if ($('#grabar').dataset.state === s) return;
+  $('#grabar').dataset.state = s;
+  $('#recState').textContent = STATES[s];
+  document.body.classList.toggle('recording', s === 'recording' || s === 'paused');
+}
+// Cinta de nivel: la barra más vieja pasa al final con el valor nuevo.
+$('#trace').append(...Array.from({ length: 48 }, () => document.createElement('i')));
+function showLevel(v) {
+  $('#level').value = v;
+  const bar = $('#trace').firstElementChild;
+  $('#trace').append(bar);
+  bar.style.setProperty('--h', Math.max(0.04, Math.sqrt(v)));
+}
+const elapsed = () => (cur.native ? cur.sec : (Date.now() - cur.t0 - cur.paused - (cur.pauseAt ? Date.now() - cur.pauseAt : 0)) / 1000);
 const lockScreen = async () => { try { cur.wake = await navigator.wakeLock?.request('screen'); } catch { /* sin wake lock */ } };
+let starting = false; // un doble toque no debe arrancar dos grabaciones
 let resumePart = 0; // parte que falta empezar cuando la app vuelva a verse
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  if (cur) lockScreen();
+  if (cur && !cur.native) lockScreen();
   else if (resumePart) startRec(resumePart);
 });
 addEventListener('beforeunload', e => { if (cur) e.preventDefault(); });
@@ -60,13 +86,28 @@ addEventListener('beforeunload', e => { if (cur) e.preventDefault(); });
 $('#rec').onclick = () => { $('#recNote').textContent = ''; startRec(1); };
 
 async function startRec(part) {
-  if (cur) return;
+  if (cur || starting) return;
+  starting = true;
+  setState('starting');
+  try { await beginRec(part); } finally { starting = false; if (!cur) setState('idle'); }
+}
+
+async function beginRec(part) {
   resumePart = 0;
   navigator.storage?.persist?.();
   const meta = {
     id: crypto.randomUUID(), name: `Clase ${new Date().toLocaleString('es')}${part > 1 ? ` (parte ${part})` : ''}`, created: Date.now(),
     duration: 0, size: 0, kbps: S.kbps, subject: S.subject, status: 'recording',
   };
+  if (useNative) {
+    try {
+      const r = await startNativeRecorder(G, { id: meta.id, kbps: S.kbps });
+      Object.assign(meta, { native: true, dir: r.dir });
+      cur = { r, meta, native: true, sec: 0 };
+    } catch (e) { alert('No se pudo usar el micrófono: ' + e.message); return; }
+    await db.put('recordings', meta);
+    return showRecording();
+  }
   let seq = 0, writes = Promise.resolve();
   try {
     const r = await startRecorder({
@@ -84,33 +125,68 @@ async function startRec(part) {
     cur = { r, meta, t0: Date.now(), paused: 0, pauseAt: 0, writes: () => writes };
   } catch (e) { alert('No se pudo usar el micrófono: ' + e.message); return; }
   await db.put('recordings', meta);
-  lockScreen();
-  cur.tick = setInterval(() => {
-    $('#clock').textContent = T.fmtTime(elapsed());
-    $('#size').textContent = mb(meta.size);
-    $('#level').value = cur.pauseAt ? 0 : cur.r.level();
-  }, 250);
+  showRecording();
+}
+
+function showRecording() {
+  if (cur.native) { cur.tick = setInterval(nativeTick, 250); }
+  else {
+    lockScreen();
+    cur.tick = setInterval(() => {
+      $('#clock').textContent = T.fmtTime(elapsed());
+      $('#size').textContent = mb(cur.meta.size);
+      if (!cur.pauseAt) showLevel(cur.r.level());
+    }, 250);
+  }
   $('#rec').disabled = true; $('#pause').disabled = $('#stop').disabled = false;
+  setState('recording');
+  if (document.activeElement === document.body) $('#pause').focus(); // el botón Grabar se ocultó con el foco puesto
+}
+
+/** Reloj, nivel y pausa salen del servicio; si se detuvo desde la notificación, se termina aquí. */
+async function nativeTick() {
+  const c = cur;
+  if (!c || c.busy || c.stopping) return;
+  c.busy = true;
+  try {
+    const s = await c.r.status();
+    if (cur !== c || c.stopping) return;
+    if (s.state === 'idle') { finishRec(); return; }
+    c.sec = s.elapsed;
+    c.pauseAt = s.state === 'paused';
+    $('#clock').textContent = T.fmtTime(s.elapsed);
+    if (!c.pauseAt) showLevel(s.level);
+    setState(s.state);
+    $('#pause').textContent = c.pauseAt ? 'Continuar' : 'Pausar';
+  } catch { /* el próximo tick vuelve a preguntar */ } finally { c.busy = false; }
 }
 
 $('#pause').onclick = () => {
-  if (cur.pauseAt) { cur.r.resume(); cur.paused += Date.now() - cur.pauseAt; cur.pauseAt = 0; $('#pause').textContent = 'Pausar'; }
-  else { cur.r.pause(); cur.pauseAt = Date.now(); $('#pause').textContent = 'Continuar'; }
+  // Nativo: el tick actualiza el botón; si falla, el servicio ya guardó lo grabado y el tick lo termina.
+  if (cur.native) (cur.pauseAt ? cur.r.resume() : cur.r.pause()).catch(e => alert(e.message));
+  else if (cur.pauseAt) { cur.r.resume(); cur.paused += Date.now() - cur.pauseAt; cur.pauseAt = 0; $('#pause').textContent = 'Pausar'; setState('recording'); }
+  else { cur.r.pause(); cur.pauseAt = Date.now(); $('#pause').textContent = 'Continuar'; setState('paused'); }
 };
 
 $('#stop').onclick = async () => openDetail((await finishRec()).id);
 
 async function finishRec() {
   $('#stop').disabled = $('#pause').disabled = true;
+  setState('saving');
+  cur.stopping = true;
   const { meta } = cur, dur = elapsed();
-  await cur.r.stop();
-  await cur.writes();
+  const paths = await cur.r.stop();
+  await cur.writes?.(); // solo la grabación web escribe trozos
   clearInterval(cur.tick);
   cur.wake?.release();
   cur = null;
   meta.duration = dur;
-  await finalize(meta);
+  let end = 'saved';
+  try { await finalize(meta, false, paths); }
+  catch (e) { alert(`No se pudo guardar la clase: ${e.message}. Lo grabado sigue en el teléfono y se recupera al volver a abrir la app.`); end = 'idle'; }
   $('#rec').disabled = false; $('#pause').textContent = 'Pausar'; $('#clock').textContent = '00:00'; $('#level').value = 0;
+  for (const bar of $('#trace').children) bar.style.removeProperty('--h');
+  setState(end);
   return meta;
 }
 
@@ -124,10 +200,27 @@ async function interrupted(part) {
   if (document.visibilityState === 'visible') startRec(part); else resumePart = part;
 }
 
+const readFile = async p => {
+  const r = await fetch(window.Capacitor.convertFileSrc(p));
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`error ${r.status} al leer el audio`);
+  return new Uint8Array(await r.arrayBuffer());
+};
+/** Audio de una grabación nativa, o null si la app murió antes de cerrar el primer segmento. */
+async function nativeBlob(meta, paths) {
+  const parts = await readSegments(readFile, meta.dir, paths);
+  try { return new Blob([mergeWebm(parts)], { type: 'audio/webm' }); } catch { return null; }
+}
+
 /** Une los trozos en un solo audio. Primero guarda el audio y después borra los trozos. */
-async function finalize(meta, recovered) {
-  const chunks = await db.all('chunks', db.chunkRange(meta.id));
-  const blob = new Blob(chunks.map(c => c.data), { type: chunks[0]?.data.type || 'audio/webm' });
+async function finalize(meta, recovered, paths) {
+  const chunks = meta.native ? [] : await db.all('chunks', db.chunkRange(meta.id));
+  const blob = meta.native ? await nativeBlob(meta, paths)
+    : new Blob(chunks.map(c => c.data), { type: chunks[0]?.data.type || 'audio/webm' });
+  if (!blob) {
+    Object.assign(meta, { status: 'done', size: 0, name: meta.name + ' (sin audio)' });
+    return db.put('recordings', meta);
+  }
   if (recovered) {
     meta.name += ' (recuperada)';
     try { const w = parseWebm(new Uint8Array(await blob.arrayBuffer())); meta.duration = (w.blocks.at(-1)?.time ?? 0) * w.tickSec; } catch { /* queda la duración guardada */ }
@@ -136,23 +229,33 @@ async function finalize(meta, recovered) {
   Object.assign(meta, { status: 'done', size: blob.size, mime: blob.type });
   await db.put('recordings', meta);
   await db.del('chunks', db.chunkRange(meta.id));
+  if (meta.native) await G.remove({ id: meta.id }).catch(() => {}); // ya está guardado en la app: libera el espacio
 }
 
-for (const m of await db.all('recordings')) if (m.status === 'recording') await finalize(m, true);
+{
+  const recs = await db.all('recordings'), st = useNative ? await G.status() : { state: 'idle' };
+  const { resume, recover } = planResume(st, recs);
+  for (const m of [...recs.filter(r => r.status === 'recording' && !r.native), ...recover]) {
+    try { await finalize(m, true, st.id === m.id ? st.paths : null); }
+    catch (e) { alert(`No se pudo recuperar "${m.name}": ${e.message}. Se intentará de nuevo al volver a abrir la app.`); }
+  }
+  // La app se cerró pero el servicio sigue grabando: se retoma sin pedir permisos de nuevo.
+  if (resume) { cur = { r: nativeControls(G), meta: resume, native: true, sec: st.elapsed }; showRecording(); }
+}
 
 // ---------- lista
 async function renderList() {
   const recs = (await db.all('recordings')).filter(r => r.status === 'done').sort((a, b) => b.created - a.created);
   $('#recs').replaceChildren(...recs.map(r => {
     const li = document.createElement('li');
-    const info = r.shared ? 'de un compañero' : `${T.fmtTime(r.duration)} · ${mb(r.size)}`;
-    li.innerHTML = `<button class="link">${esc(r.name)}</button><small class="muted">${new Date(r.created).toLocaleString('es')} · ${info}${r.subject ? ' · ' + esc(r.subject) : ''}</small>`;
+    const info = [new Date(r.created).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' }), r.shared ? 'de un compañero' : mb(r.size), r.subject].filter(Boolean).join(' · ');
+    li.innerHTML = `<button><b>${esc(r.name)}</b>${r.shared ? '' : `<time>${T.fmtTime(r.duration)}</time>`}<span class="muted">${esc(info)}</span></button>`;
     li.querySelector('button').onclick = () => openDetail(r.id);
     return li;
   }));
-  if (!recs.length) $('#recs').innerHTML = '<li class="muted">Aún no hay grabaciones.</li>';
+  $('#recsEmpty').hidden = recs.length > 0;
   const est = await navigator.storage?.estimate?.();
-  if (est) $('#storage').textContent = `Usado: ${mb(est.usage)} de ${mb(est.quota)} disponibles.`;
+  if (est) $('#storage').textContent = `Usado: ${mb(est.usage)} de ${(est.quota / 1e9).toFixed(1)} GB disponibles.`;
 }
 
 $('#importBtn').onclick = () => $('#import').click();
@@ -211,13 +314,30 @@ $('#dRename').onclick = async () => {
   if (n) { meta.name = n; await db.put('recordings', meta); $('#dName').textContent = n; }
 };
 const ext = () => (blob.type.includes('ogg') ? 'ogg' : 'webm');
+const b64 = data => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1));
+  r.onerror = () => no(r.error);
+  r.readAsDataURL(data);
+});
+/** El WebView de Android no descarga ni comparte archivos: el plugin los recibe por partes y los guarda o comparte. */
+async function sendNative(data, name, save) {
+  try {
+    const step = 1.5e6;
+    for (let at = 0; at < data.size; at += step) await G.writeFile({ name, data: await b64(data.slice(at, at + step)), first: at === 0 });
+    const { saved } = await G.sendFile({ name, mime: data.type.split(';')[0], save });
+    if (saved) alert(`Guardado en Descargas: ${name}`);
+  } catch (e) { alert('No se pudo preparar el archivo: ' + e.message); }
+}
 function download(data, name) {
+  if (G) return sendNative(data, fileName(name), true);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(data); a.download = fileName(name); a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 $('#dDownload').onclick = () => download(blob, `${meta.name}.${ext()}`);
 async function shareFile(file) {
+  if (G) return sendNative(file, file.name, false);
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: meta.name }); } catch { /* el usuario canceló */ }
   } else download(file, file.name);
@@ -234,6 +354,7 @@ $('#dSend').onclick = async () => {
 $('#dDelete').onclick = async () => {
   if (!confirm(`¿Borrar "${meta.name}" con su transcripción y resumen?`)) return;
   for (const [s, k] of [['recordings', meta.id], ['blobs', meta.id], ['kv', 't:' + meta.id], ['kv', 's:' + meta.id]]) await db.del(s, k);
+  if (meta.native) await G?.remove({ id: meta.id }).catch(() => {});
   const g = await db.get('kv', 'graph');
   if (g) await db.put('kv', T.removeRecording(g, meta.id), 'graph');
   const cards = await db.get('kv', 'cards');
@@ -431,7 +552,8 @@ async function renderMap() {
   const g = (await db.get('kv', 'graph')) || { concepts: {}, rels: [] };
   const links = T.similarLinks(g, S.simThreshold);
   const model = buildModel(g, links);
-  $('#mapEmpty').hidden = model.nodes.length > 0;
+  const empty = !model.nodes.length;
+  $('#mapLoading').hidden = true; $('#mapEmpty').hidden = !empty; $('#mapBody').hidden = empty;
   layout(model.nodes, model.edges);
   const pick = c => showConcept(g, links, c);
   zoom = drawGraph($('#graph'), model, n => pick(n.concept));

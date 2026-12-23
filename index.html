@@ -2,8 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1f6feb">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171b21" media="(prefers-color-scheme: dark)">
   <title>Grabadora ligera</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
@@ -12,39 +13,54 @@
 </head>
 <body>
   <header>
-  <h1>Grabadora ligera</h1>
-  <div id="install" hidden>
-    <button id="installBtn" class="primary">📲 Instalar app</button>
-    <p id="installHelp" class="muted" hidden>Tu navegador no ofreció la instalación automática. Ábrela en <b>Chrome</b> (no dentro de WhatsApp u otra app), toca <b>⋮</b> arriba a la derecha y elige <b>“Agregar a la pantalla principal”</b>. En otro navegador, busca en su menú <b>“Instalar app”</b> o <b>“Agregar a pantalla de inicio”</b>.</p>
-  </div>
+    <img src="icon.svg" alt="" width="28" height="28">
+    <h1>Grabadora ligera</h1>
   </header>
-  <script>
-    // Inline y antes de app.js: Chrome puede lanzar beforeinstallprompt antes de que el módulo termine de cargar.
-    let installEvt = null;
-    const inst = document.getElementById('install');
-    if (!matchMedia('(display-mode: standalone)').matches) inst.hidden = false;
-    addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
-    addEventListener('appinstalled', () => { inst.hidden = true; });
-    document.getElementById('installBtn').onclick = async () => {
-      if (!installEvt) { document.getElementById('installHelp').hidden = false; return; }
-      installEvt.prompt();
-      if ((await installEvt.userChoice).outcome === 'accepted') inst.hidden = true;
-      installEvt = null;
-    };
-  </script>
-  <nav>
-    <button data-view="grabar" aria-current="page">Grabar</button>
-    <button data-view="lista">Clases</button>
-    <button data-view="estudiar">Estudiar</button>
-    <button data-view="mapa">Mapa</button>
-    <button data-view="ajustes">Ajustes</button>
+  <nav aria-label="Secciones">
+    <button data-view="grabar" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15Z"/><circle cx="12" cy="12" r="4.5"/></svg>Grabar</button>
+    <button data-view="lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v4H3zM9 4h12v4H9zM3 10h4v4H3zM9 10h12v4H9zM3 16h4v4H3zM9 16h12v4H9z"/></svg>Clases</button>
+    <button data-view="estudiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h14v14h-2.500V4.500H7z"/><path d="M3 6h13v16H3zm3 4v2.200h7V10zm0 4.500v2.200h5v-2.200z" fill-rule="evenodd"/></svg>Estudiar</button>
+    <button data-view="mapa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6.500 12 3M6 6.500l5 11M18 9.500l-7 8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="6" r="4"/><circle cx="18.500" cy="9.500" r="3"/><circle cx="11" cy="18.500" r="3.500"/></svg>Mapa</button>
+    <button data-view="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20v2.200H2zM2 15.800h20V18H2z"/><circle cx="8" cy="7.100" r="3.600"/><circle cx="16" cy="16.900" r="3.600"/></svg>Ajustes</button>
   </nav>
 
   <main>
-    <section id="grabar">
-      <h2>Nueva grabación</h2>
-      <label>Materia o tema <input id="subject" placeholder="Ej.: Base de Datos – normalización"></label>
-      <div class="row">
+    <p id="viewError" class="notice" role="alert" hidden></p>
+
+    <section id="grabar" data-state="idle">
+      <h2 class="sr-only">Grabar una clase</h2>
+      <div id="apk" class="notice">
+        <p>En el navegador, Android corta el micrófono al apagar la pantalla. La app sigue grabando.</p>
+        <a class="btn primary" href="https://github.com/luiscordova2026/grabadora-ligera/releases/latest/download/grabadora-ligera.apk">Descargar app para Android</a>
+        <details>
+          <summary>Cómo instalarla en un Xiaomi u otro Android</summary>
+          <ol>
+            <li>Abre el archivo descargado. Si Android lo pide, permite “Instalar apps desconocidas” para tu navegador.</li>
+            <li>En Ajustes → Apps → Grabadora ligera → Ahorro de batería, elige “Sin restricciones”.</li>
+            <li>En Xiaomi, activa también “Inicio automático” en esa misma pantalla.</li>
+          </ol>
+          <p>Las clases que ya grabaste en el navegador no pasan a la app: descárgalas antes si las quieres guardar aparte.</p>
+        </details>
+      </div>
+
+      <label>Materia o tema <input id="subject" placeholder="Ej.: Base de Datos, normalización"></label>
+
+      <div class="deck">
+        <p id="recState" role="status">Lista para grabar</p>
+        <p id="clock" class="clock" aria-live="off">00:00</p>
+        <div id="trace" aria-hidden="true"></div>
+        <meter id="level" min="0" max="1" value="0" aria-label="Nivel del micrófono"></meter>
+        <p class="muted only-web"><span id="size">0.0 MB</span> guardados</p>
+        <div class="controls">
+          <button id="rec">Grabar</button>
+          <button id="pause" disabled>Pausar</button>
+          <button id="stop" disabled>Detener</button>
+        </div>
+      </div>
+      <p id="recNote" role="status"></p>
+
+      <details id="opts">
+        <summary>Calidad del audio</summary>
         <label>Calidad
           <select data-s="kbps">
             <option value="16">16 kbps (solo voz, mínimo)</option>
@@ -56,43 +72,69 @@
           </select>
         </label>
         <p id="estimate" class="muted"></p>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" data-s="noise"> Reducción de ruido</label>
-        <label class="check"><input type="checkbox" data-s="agc"> Volumen automático</label>
-        <label class="check"><input type="checkbox" data-s="stereo"> Estéreo</label>
-      </div>
+        <div class="only-web">
+          <label class="check"><input type="checkbox" data-s="noise"> Reducción de ruido</label>
+          <label class="check"><input type="checkbox" data-s="agc"> Volumen automático</label>
+          <label class="check"><input type="checkbox" data-s="stereo"> Estéreo</label>
+        </div>
+      </details>
+      <details>
+        <summary>Para que la grabación no se corte</summary>
+        <div class="only-native">
+          <p>Puedes apagar la pantalla, usar otra app o cerrar esta: la grabación sigue y la controlas desde la notificación. El audio se guarda cada 2 minutos.</p>
+          <p>Algunos teléfonos cierran apps para ahorrar batería. Para evitarlo, entra en Ajustes → Apps → Grabadora ligera → Ahorro de batería y elige “Sin restricciones”. En Xiaomi, activa también “Inicio automático”.</p>
+        </div>
+        <div class="only-web">
+          <p>La pantalla se queda encendida mientras graba. El audio se guarda cada 3 segundos: si el navegador se cierra, la clase se recupera al volver a abrir. Si el teléfono corta el micrófono, la grabación sigue sola en una parte nueva.</p>
+          <p>Para que Android no cierre el navegador, entra en Ajustes → Apps → Chrome (o Brave) → Batería y elige “Sin restricciones”.</p>
+        </div>
+      </details>
 
-      <p id="clock" class="clock" aria-live="off">00:00</p>
-      <meter id="level" min="0" max="1" value="0" aria-label="Nivel del micrófono"></meter>
-      <p class="muted"><span id="size">0.0 MB</span> guardados</p>
-      <div class="row big">
-        <button id="rec" class="primary">● Grabar</button>
-        <button id="pause" disabled>Pausar</button>
-        <button id="stop" disabled>■ Detener</button>
+      <div id="install" hidden>
+        <button id="installBtn">Instalar la versión web</button>
+        <p id="installHelp" class="muted" hidden>Tu navegador no ofreció la instalación automática. Ábrela en Chrome (no dentro de WhatsApp u otra app), toca ⋮ arriba a la derecha y elige “Agregar a la pantalla principal”. En otro navegador, busca en su menú “Instalar app” o “Agregar a pantalla de inicio”.</p>
       </div>
-      <p id="recNote" role="status"></p>
-      <p class="muted">La pantalla se queda encendida mientras graba. Cada 3 s se guarda un trozo: si el navegador se cierra, la grabación se recupera al volver a abrir. Si el teléfono corta el micrófono, la grabación sigue sola en una parte nueva. Para que Android no cierre el navegador, entra en <b>Ajustes → Apps → Chrome (o Brave) → Batería</b> y elige <b>“Sin restricciones”</b>.</p>
+      <script>
+        // Inline y antes de app.js: Chrome puede lanzar beforeinstallprompt antes de que el módulo termine de cargar.
+        let installEvt = null;
+        const inApp = !!window.Capacitor?.isNativePlatform();
+        const inst = document.getElementById('install');
+        document.getElementById('apk').hidden = inApp || !/Android/.test(navigator.userAgent);
+        if (!inApp && !matchMedia('(display-mode: standalone)').matches) inst.hidden = false;
+        addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+        addEventListener('appinstalled', () => { inst.hidden = true; });
+        document.getElementById('installBtn').onclick = async () => {
+          if (!installEvt) { document.getElementById('installHelp').hidden = false; return; }
+          installEvt.prompt();
+          if ((await installEvt.userChoice).outcome === 'accepted') inst.hidden = true;
+          installEvt = null;
+        };
+      </script>
     </section>
 
     <section id="lista" hidden>
-      <h2>Clases grabadas</h2>
+      <div class="row head">
+        <h2>Clases</h2>
+        <button id="importBtn">Importar de un compañero</button>
+      </div>
+      <input id="import" type="file" accept=".json,application/json" aria-label="Archivo de clase" hidden>
+      <ul id="recs"><li class="muted">Cargando clases…</li></ul>
+      <div id="recsEmpty" class="empty" hidden>
+        <p>Aún no hay clases. Graba una y aparecerá aquí con su audio.</p>
+        <button id="goRec" class="primary">Grabar una clase</button>
+      </div>
       <p id="storage" class="muted"></p>
-      <button id="importBtn">Importar clase de un compañero</button>
-      <input id="import" type="file" accept=".json,application/json" hidden>
-      <ul id="recs" class="cards"></ul>
     </section>
 
     <section id="detalle" hidden>
+      <button id="dBack" class="link">‹ Clases</button>
       <h2 id="dName"></h2>
       <audio id="player" controls preload="metadata"></audio>
       <label>Materia o tema <input id="dSubject"></label>
       <div class="row">
-        <button id="dRename">Renombrar</button>
-        <button id="dDownload">Descargar</button>
         <button id="dShare">Compartir audio</button>
-        <button id="dSend">Enviar a un compañero</button>
-        <button id="dDelete" class="danger">Borrar</button>
+        <button id="dDownload">Descargar</button>
+        <button id="dRename">Renombrar</button>
       </div>
 
       <h3>Transcripción</h3>
@@ -100,13 +142,14 @@
         <button id="dTranscribe" class="primary">Transcribir</button>
         <span id="tStatus" class="muted" role="status"></span>
       </div>
-      <div class="row">
-        <label class="grow">Buscar en la transcripción <input id="tSearch" type="search"></label>
+      <label>Buscar en la transcripción <input id="tSearch" type="search"></label>
+      <div id="transcript" class="transcript"></div>
+      <div class="row" role="group" aria-label="Exportar la transcripción">
+        <span class="muted">Exportar:</span>
         <button data-export="txt">TXT</button>
         <button data-export="srt">SRT</button>
         <button data-export="md">MD</button>
       </div>
-      <div id="transcript" class="transcript"></div>
 
       <h3>Resumen</h3>
       <div class="row">
@@ -116,6 +159,11 @@
         <span id="sStatus" class="muted" role="status"></span>
       </div>
       <div id="summary" class="summary"></div>
+
+      <div class="row foot">
+        <button id="dSend">Enviar a un compañero</button>
+        <button id="dDelete" class="danger">Borrar clase</button>
+      </div>
     </section>
 
     <section id="estudiar" hidden>
@@ -128,7 +176,7 @@
       <div id="answer" class="summary"></div>
 
       <h2>Repaso</h2>
-      <p id="cardStatus" class="muted"></p>
+      <p id="cardStatus" class="muted">Cargando tarjetas…</p>
       <div id="card" class="panel" hidden>
         <p class="muted" id="cardFrom"></p>
         <p id="cardQ"></p>
@@ -143,21 +191,28 @@
 
     <section id="mapa" hidden>
       <h2>Mapa de conceptos</h2>
-      <p id="mapEmpty" class="muted">Todavía no hay conceptos. Resume una clase y aparecerán aquí.</p>
-      <div class="row">
-        <label class="grow">Buscar concepto <input id="mSearch" type="search"></label>
-        <button id="zIn" aria-label="Acercar">+</button>
-        <button id="zOut" aria-label="Alejar">−</button>
+      <p id="mapLoading" class="muted" role="status">Dibujando el mapa…</p>
+      <div id="mapEmpty" class="empty" hidden>
+        <p>Todavía no hay conceptos. Resume una clase y aparecerán aquí, unidos con los de tus otras materias.</p>
+        <button id="goList" class="primary">Ver mis clases</button>
       </div>
-      <svg id="graph" role="img" aria-label="Grafo de conceptos"></svg>
-      <p class="legend muted"><span class="l-m">materia</span> <span class="l-t">tema</span> <span class="l-s">subtema</span> <span class="l-c">concepto</span> <span class="l-rel">relación</span> <span class="l-sim">parecido</span> <span class="l-cross">parecido entre materias</span></p>
-      <div id="concept" class="panel" hidden></div>
-      <h3>Árbol</h3>
-      <div id="tree"></div>
+      <div id="mapBody" hidden>
+        <div class="row">
+          <label class="grow">Buscar concepto <input id="mSearch" type="search"></label>
+          <button id="zIn" aria-label="Acercar">+</button>
+          <button id="zOut" aria-label="Alejar">−</button>
+        </div>
+        <svg id="graph" role="img" aria-label="Grafo de conceptos"></svg>
+        <p class="legend muted"><span class="l-m">materia</span> <span class="l-t">tema</span> <span class="l-s">subtema</span> <span class="l-c">concepto</span> <span class="l-rel">relación</span> <span class="l-sim">parecido</span> <span class="l-cross">parecido entre materias</span></p>
+        <div id="concept" class="panel" hidden></div>
+        <h3>Árbol</h3>
+        <div id="tree"></div>
+      </div>
     </section>
 
     <section id="ajustes" hidden>
       <h2>Ajustes</h2>
+      <h3>Transcripción</h3>
       <label>Voz a texto
         <select data-s="provider">
           <option value="groq">Groq · Whisper large v3 (gratis, recomendado)</option>
@@ -168,6 +223,8 @@
       <label>Clave de Groq <input type="password" data-s="groqKey" autocomplete="off" placeholder="gsk_…"></label>
       <p class="muted">Gratis en console.groq.com → API Keys. Se usa también para el resumen y el mapa.</p>
       <label>Clave de OpenAI (opcional) <input type="password" data-s="openaiKey" autocomplete="off" placeholder="sk-…"></label>
+      <p class="muted">Las claves se guardan solo en este teléfono.</p>
+      <h3>Resúmenes y mapa</h3>
       <label>Modelo para resúmenes
         <input data-s="chatModel" list="models">
         <datalist id="models"></datalist>
@@ -175,7 +232,6 @@
       <button id="loadModels">Cargar modelos de Groq</button>
       <label class="check"><input type="checkbox" data-s="mlEmbed"> Detectar conceptos parecidos con un modelo en el teléfono: más preciso, descarga ~120 MB una vez</label>
       <label>Qué tan parecidos deben ser dos conceptos para unirlos en el mapa (0.3 une casi todo, 0.99 casi nada) <input type="number" data-s="simThreshold" min="0.3" max="0.99" step="0.01"></label>
-      <p class="muted">Las claves se guardan solo en este teléfono.</p>
     </section>
   </main>
 

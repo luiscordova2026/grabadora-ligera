@@ -1,15 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWebm, planPieces, buildPiece, concat, ebmlTools } from '../lib/webm.js';
+import { parseWebm, planPieces, buildPiece, concat, mergeWebm, ebmlTools } from '../lib/webm.js';
 import * as T from '../lib/text.js';
 import { buildModel, layout } from '../lib/graph.js';
+import { startNativeRecorder, planResume, readSegments } from '../lib/recorder.js';
+import { shellFiles } from '../scripts/build-www.mjs';
 
 const { ID, UNKNOWN, el, uint, idBytes } = ebmlTools;
 
 /** WebM falso como el de MediaRecorder: Segment y Clusters de tamaño desconocido. */
-function fakeWebm(n, stepMs, perCluster) {
+function fakeWebm(n, stepMs, perCluster, durMs) {
+  // durMs: Duration en Info, como los WebM que escribe Android.
+  const dur = durMs == null ? [] : el(0x4489, [new Uint8Array(new Float64Array([durMs]).buffer).reverse()]);
   const parts = [...el(ID.EBML, [Uint8Array.of(0x42, 0x86, 0x81, 0x01)]), idBytes(ID.SEGMENT), UNKNOWN,
-    ...el(ID.INFO, el(ID.SCALE, [uint(1e6)])), ...el(0x1654ae6b, [Uint8Array.of(0xae, 0x80)])];
+    ...el(ID.INFO, [...el(ID.SCALE, [uint(1e6)]), ...dur]), ...el(0x1654ae6b, [Uint8Array.of(0xae, 0x80)])];
   for (let i = 0; i < n; i++) {
     const t = i * stepMs;
     if (i % perCluster === 0) parts.push(idBytes(ID.CLUSTER), UNKNOWN, ...el(ID.TIMECODE, [uint(t)]));
@@ -177,7 +181,68 @@ test('parseShared acepta solo campos válidos y rechaza archivos ajenos', () => 
   assert.throws(() => T.parseShared({ app: 'grabadora-ligera', meta: { id: '../x', name: 'b' } }));
 });
 
-import { shellFiles } from '../scripts/build-www.mjs';
 test('shellFiles lee la lista de sw.js', () => {
   assert.deepEqual(shellFiles("const SHELL = ['./', 'index.html', 'lib/db.js'];"), ['index.html', 'lib/db.js']);
+});
+
+test('mergeWebm une segmentos seguidos y salta los que no se leen', () => {
+  const a = fakeWebm(10, 20, 5, 200), b = fakeWebm(5, 20, 5, 100);
+  const m = parseWebm(mergeWebm([a, new Uint8Array(0), b, new Uint8Array(20)]));
+  assert.equal(m.blocks.length, 15);
+  assert.deepEqual(m.blocks.map(x => x.time), Array.from({ length: 15 }, (_, i) => i * 20));
+  assert.deepEqual(payloads(m), [...payloads(parseWebm(a)), ...payloads(parseWebm(b))]);
+  assert.equal(m.duration, 300, 'Duration del total, no la del primer segmento');
+  assert.equal(parseWebm(mergeWebm([fakeWebm(3, 20, 5)])).blocks.length, 3, 'sin Duration también sirve');
+  assert.throws(() => mergeWebm([new Uint8Array(20), new Uint8Array(0)]));
+  assert.ok(Math.abs(planPieces(m).at(-1).end - 0.3) < 1e-9);
+});
+
+function fakePlugin(over = {}) {
+  const calls = [];
+  const fn = (name, value) => async arg => { calls.push([name, arg]); return value; };
+  return {
+    calls,
+    start: fn('start', { dir: '/d/rec/a' }), pause: fn('pause'), resume: fn('resume'),
+    stop: fn('stop', { paths: ['/d/rec/a/000.webm'] }),
+    status: fn('status', { state: 'recording', id: 'a', elapsed: 3, level: 0.5, paths: [] }),
+    ...over,
+  };
+}
+
+test('startNativeRecorder llama start con id y kbps y stop espera al plugin', async () => {
+  const p = fakePlugin(), r = await startNativeRecorder(p, { id: 'a', kbps: 48 });
+  assert.deepEqual(p.calls, [['start', { id: 'a', kbps: 48 }]]);
+  assert.equal(r.dir, '/d/rec/a');
+  assert.equal((await r.status()).elapsed, 3);
+  assert.equal(r.level(), 0.5);
+  await r.pause(); await r.resume();
+  assert.deepEqual(await r.stop(), ['/d/rec/a/000.webm']);
+  assert.deepEqual(p.calls.map(c => c[0]), ['start', 'status', 'pause', 'resume', 'stop']);
+});
+
+test('startNativeRecorder: start rechazado propaga el error', async () => {
+  const p = fakePlugin({ start: async () => { throw new Error('Permiso de micrófono denegado'); } });
+  await assert.rejects(startNativeRecorder(p, { id: 'a', kbps: 48 }), /Permiso de micrófono denegado/);
+});
+
+test('planResume retoma la grabación viva y recupera las demás nativas', () => {
+  const a = { id: 'a', status: 'recording', native: true }, b = { id: 'b', status: 'recording', native: true };
+  const web = { id: 'w', status: 'recording' }, done = { id: 'd', status: 'done', native: true };
+  assert.deepEqual(planResume({ state: 'recording', id: 'a' }, [a, b, web, done]), { resume: a, recover: [b] });
+  assert.deepEqual(planResume({ state: 'paused', id: 'b' }, [a, b]), { resume: b, recover: [a] });
+  assert.deepEqual(planResume({ state: 'idle', id: 'a' }, [a, b, web]), { resume: null, recover: [a, b] });
+  assert.deepEqual(planResume({ state: 'recording', id: 'x' }, [a]), { resume: null, recover: [a] });
+});
+
+test('readSegments sin paths recorre la carpeta hasta el primero que falta', async () => {
+  const files = { '/d/000.webm': Uint8Array.of(1), '/d/001.webm': new Uint8Array(0), '/d/002.webm': Uint8Array.of(3) };
+  const read = async p => files[p] ?? null;
+  assert.deepEqual(await readSegments(read, '/d'), Object.values(files));
+  assert.deepEqual(await readSegments(read, '/d', []), Object.values(files));
+});
+
+test('readSegments con paths salta los que no existen, pero un fallo de lectura no se calla', async () => {
+  const read = async p => { if (p === 'mal') throw new Error('500'); return p === 'falta' ? null : Uint8Array.of(1); };
+  assert.deepEqual(await readSegments(read, '/d', ['a', 'falta', 'b']), [Uint8Array.of(1), Uint8Array.of(1)]);
+  await assert.rejects(readSegments(read, '/d', ['a', 'mal', 'b']), /500/);
 });

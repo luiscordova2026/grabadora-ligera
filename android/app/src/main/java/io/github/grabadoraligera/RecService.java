@@ -228,6 +228,15 @@ public class RecService extends Service {
         if (dir != null) new File(dir).delete();
     }
 
+    /** false si se está grabando o si quedó algo sin borrar. */
+    static synchronized boolean remove(Context ctx, String oldId) {
+        if (!"idle".equals(state) && oldId.equals(id)) return false;
+        File d = new File(ctx.getFilesDir(), "rec/" + oldId);
+        File[] files = d.listFiles();
+        if (files != null) for (File f : files) f.delete();
+        return !d.exists() || d.delete();
+    }
+
     static synchronized List<String> paths() {
         return new ArrayList<>(paths);
     }
