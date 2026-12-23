@@ -50,6 +50,8 @@ public class RecService extends Service {
     private static MediaRecorder recorder;
     private static Context appCtx;
     private static int kbps;
+    // Idioma de la notificación: el elegido en la app, no el del teléfono.
+    private static boolean english;
     private static long startedAt, pausedTotal, haltAt, segStartElapsed;
     private static volatile RecService instance;
     // Resultado de startForeground para el begin en curso: null = bien.
@@ -74,10 +76,11 @@ public class RecService extends Service {
 
     // ---- API estática que usa el plugin ----
 
-    static synchronized void begin(Context ctx, String newId, int newKbps) throws Exception {
+    static synchronized void begin(Context ctx, String newId, int newKbps, boolean inEnglish) throws Exception {
         if (!"idle".equals(state)) throw new IllegalStateException("Ya hay una grabación en curso");
         appCtx = ctx.getApplicationContext();
         kbps = newKbps;
+        english = inEnglish;
         File d = new File(appCtx.getFilesDir(), "rec/" + newId);
         String[] old = d.list();
         // Nunca se borra audio: un id repetido se rechaza.
@@ -324,24 +327,24 @@ public class RecService extends Service {
     private static Notification build(Context ctx) {
         Context app = ctx.getApplicationContext();
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "Grabación", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CHANNEL, english ? "Recording" : "Grabación", NotificationManager.IMPORTANCE_LOW);
             app.getSystemService(NotificationManager.class).createNotificationChannel(ch);
         }
         boolean paused = "paused".equals(state);
         Intent open = new Intent(app, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_mic)
-            .setContentTitle("Grabando clase")
+            .setContentTitle(english ? "Recording class" : "Grabando clase")
             .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, paused ? "Continuar" : "Pausar", action(app, paused ? ACTION_RESUME : ACTION_PAUSE, 1))
-            .addAction(0, "Detener", action(app, ACTION_STOP, 2));
+            .addAction(0, paused ? (english ? "Resume" : "Continuar") : (english ? "Pause" : "Pausar"), action(app, paused ? ACTION_RESUME : ACTION_PAUSE, 1))
+            .addAction(0, english ? "Stop" : "Detener", action(app, ACTION_STOP, 2));
         if (paused) {
-            b.setContentText("En pausa");
+            b.setContentText(english ? "Paused" : "En pausa");
         } else {
             b.setUsesChronometer(true).setShowWhen(true).setWhen(System.currentTimeMillis() - elapsedMs());
         }

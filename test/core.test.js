@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseWebm, planPieces, buildPiece, concat, mergeWebm, ebmlTools } from '../lib/webm.js';
 import * as T from '../lib/text.js';
 import { buildModel, layout } from '../lib/graph.js';
 import { startNativeRecorder, planResume, readSegments } from '../lib/recorder.js';
 import { shellFiles } from '../scripts/build-www.mjs';
+import { EN, setLang, tr } from '../lib/i18n.js';
 
 const { ID, UNKNOWN, el, uint, idBytes } = ebmlTools;
 
@@ -245,4 +247,32 @@ test('readSegments con paths salta los que no existen, pero un fallo de lectura 
   const read = async p => { if (p === 'mal') throw new Error('500'); return p === 'falta' ? null : Uint8Array.of(1); };
   assert.deepEqual(await readSegments(read, '/d', ['a', 'falta', 'b']), [Uint8Array.of(1), Uint8Array.of(1)]);
   await assert.rejects(readSegments(read, '/d', ['a', 'mal', 'b']), /500/);
+});
+
+test('todo texto visible tiene traducción al inglés con los mismos {n}', () => {
+  const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const keys = [];
+  for (const f of ['app.js', 'lib/ai.js', 'lib/text.js', 'lib/recorder.js', 'lib/graph.js']) keys.push(...[...read(f).matchAll(/\btr\('([^']*)'/g)].map(m => m[1]));
+  const html = read('index.html').replace(/<script[\s\S]*?<\/script>/g, '').replace(/[\s\S]*<body>/, '');
+  const same = /^(Grabadora ligera|Idioma \/ Language|Español|English|TXT|SRT|MD|gsk_…|sk-…|OpenAI · whisper-1|\d+ kbps|[\d.:+−]+( MB)?)$/;
+  for (const [, a, b] of html.matchAll(/>([^<]+)<|(?:placeholder|aria-label)="([^"]*)"/g)) {
+    const s = (a ?? b).trim();
+    if (s && !same.test(s)) keys.push(s);
+  }
+  const java = f => read(`android/app/src/main/java/io/github/grabadoraligera/${f}.java`);
+  keys.push(...[...(java('GrabadoraPlugin') + java('RecService')).matchAll(/(?:reject\(|return |IllegalStateException\(|FG_DENIED = |save \? | : )"([A-ZÁ-Ú][^"]* [^"]*)"/g)].map(m => m[1]).filter(s => s !== 'Grabando clase'));
+  assert.ok(keys.length > 180, `solo ${keys.length} textos encontrados`);
+  assert.deepEqual(keys.filter(k => !EN[k]), []);
+  const slots = s => (s.match(/\{\d\}/g) || []).sort();
+  for (const [es, en] of Object.entries(EN)) assert.deepEqual(slots(en), slots(es), es);
+});
+
+test('tr usa el idioma elegido y no interpreta $ en los valores', () => {
+  setLang('en');
+  try {
+    assert.equal(tr('Clase {0}', '$& $1'), 'Class $& $1');
+    assert.equal(tr('texto sin traducir'), 'texto sin traducir');
+    assert.match(T.toMD('X', 'DB', [], ''), /\*\*Subject:\*\* DB[\s\S]*## Transcript\n/);
+  } finally { setLang('es'); }
+  assert.equal(tr('Clase {0}', 1), 'Clase 1');
 });

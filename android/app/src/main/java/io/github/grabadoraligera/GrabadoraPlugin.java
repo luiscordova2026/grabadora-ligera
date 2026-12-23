@@ -91,12 +91,12 @@ public class GrabadoraPlugin extends Plugin {
             return;
         }
         try {
-            RecService.begin(getContext(), id, kbps);
+            RecService.begin(getContext(), id, kbps, "en".equals(call.getString("lang")));
         } catch (IllegalStateException e) {
             call.reject(e.getMessage());
             return;
         } catch (Exception e) {
-            call.reject("No se pudo iniciar la grabación: " + e.getMessage(), e);
+            call.reject(String.valueOf(e.getMessage()), e);
             return;
         }
         String fgErr = RecService.awaitForeground();

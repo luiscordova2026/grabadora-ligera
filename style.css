@@ -17,6 +17,7 @@ html:not([data-rec="native"]) .only-native, html[data-rec="native"] .only-web { 
 
 header { display: flex; align-items: center; gap: .6rem; padding: calc(.6rem + var(--top)) 1rem .6rem; background: var(--surface); border-bottom: 1px solid var(--line); }
 header img { border-radius: .4rem; }
+#lang { width: auto; margin: 0 0 0 auto; font-size: .9rem; }
 h1 { font-size: 1rem; font-weight: 650; margin: 0; }
 h2 { font-size: 1.5rem; line-height: 1.25; margin: .5rem 0 1rem; }
 h3 { font-size: 1.1rem; margin: 2rem 0 .5rem; }

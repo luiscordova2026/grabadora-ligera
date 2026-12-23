@@ -31,6 +31,8 @@ Cuenta: kbps × 0,45 = MB por hora. Estéreo usa los mismos kbps repartidos en 2
 6. **Repaso con tarjetas**: en una clase resumida, "Crear tarjetas" saca de 8 a 15 preguntas. En Estudiar las repasas con repetición espaciada: si la sabías vuelve en 1, 3, 7, 14, 30 y 60 días; si no, en 10 minutos.
 7. **Enviar a un compañero**: manda la transcripción y el resumen (sin audio, pesa poco) como archivo `.clase.json`. Tu compañero lo abre en su app con "Importar clase de un compañero" en Clases, y después puede preguntarle, crear tarjetas y sumarla a su mapa.
 
+**Idioma**: español o inglés, con el selector de arriba a la derecha. En inglés, los resúmenes, tarjetas y respuestas también salen en inglés, y Groq u OpenAI detectan solos el idioma de la clase.
+
 Todo se guarda en el teléfono. Las claves también, y solo se envían a Groq u OpenAI.
 
 ## App Android
@@ -75,6 +77,7 @@ npm start        # servidor local en http://localhost:3000
 | `lib/ai.js` | Groq, OpenAI y modelos locales (transformers.js) |
 | `lib/text.js` | Tiempos, párrafos, exportación, reintentos y el grafo (lógica pura, con pruebas) |
 | `lib/graph.js` | Árbol y grafo interactivo en SVG |
+| `lib/i18n.js` | Traducción al inglés: el texto en español es la clave |
 | `lib/db.js` | IndexedDB |
 | `sw.js` | Uso sin internet |
 | `android/` | App Android (Capacitor) con la grabación nativa en `RecService.java` |
