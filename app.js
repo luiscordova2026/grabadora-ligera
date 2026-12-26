@@ -3,22 +3,29 @@ import { startRecorder, startNativeRecorder, nativeControls, planResume, readSeg
 import { parseWebm, planPieces, buildPiece, mergeWebm } from './lib/webm.js';
 import * as T from './lib/text.js';
 import * as ai from './lib/ai.js';
-import { buildModel, layout, drawGraph } from './lib/graph.js';
+import { before, buildModel } from './lib/graph.js';
+import { mapView } from './lib/mapview.js';
+import { demoGraph } from './lib/demo.js';
 import { lang, setLang, tr, translatePage } from './lib/i18n.js';
 
 const $ = s => document.querySelector(s);
+const player = $('#player');
 const esc = T.escapeHtml;
 const mb = n => `${(n / 1e6).toFixed(1)} MB`;
 const fileName = s => s.replace(/[\\/:*?"<>|]+/g, '-');
 const DEFAULTS = {
   kbps: 48, noise: true, agc: true, stereo: false, subject: '',
-  provider: 'groq', groqKey: '', openaiKey: '', chatModel: 'llama-3.3-70b-versatile', mlEmbed: true, simThreshold: 0.75,
+  provider: 'groq', groqKey: '', openaiKey: '', chatModel: 'openai/gpt-oss-120b',
+  chatProvider: 'groq', geminiKey: '', geminiModel: 'gemini-3.8-flash', claudeKey: '', claudeModel: 'claude-haiku-5-5', mlEmbed: true, simThreshold: 0.75,
   lang: navigator.language.startsWith('es') ? 'es' : 'en',
 };
 const S = { ...DEFAULTS, ...(await db.get('kv', 'settings')) };
 const save = () => db.put('kv', S, 'settings');
+// Groq apagó este modelo en el plan gratis el 16-08-2026: quien lo tenga guardado pasa al nuevo.
+if (S.chatModel === 'llama-3.3-70b-versatile') { S.chatModel = DEFAULTS.chatModel; save(); }
 setLang(S.lang);
 translatePage();
+$('#keyHelp').href = `clave.html?lang=${lang}`;
 const PROMPTS = ai.PROMPTS[lang];
 
 if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform()) navigator.serviceWorker.register('sw.js');
@@ -26,26 +33,35 @@ if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform()) navig
 // ---------- navegación y ajustes
 function show(view) {
   document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== view; });
+  document.body.dataset.view = view;
+  if (view !== 'detalle') player.pause();
   const tab = view === 'detalle' ? 'lista' : view;
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.view === tab ? 'page' : 'false'));
   scrollTo(0, 0);
   $('#viewError').hidden = true;
-  ({ lista: renderList, mapa: renderMap, estudiar: nextCard })[view]?.().catch(e => {
+  ({ lista: renderList, mapa: () => renderMap(), estudiar: nextCard })[view]?.().catch(e => {
     $('#viewError').textContent = tr('No se pudieron leer tus datos: {0}. Cierra la app y vuelve a abrirla.', e.message);
     $('#viewError').hidden = false;
   });
 }
 $('#goRec').onclick = () => show('grabar');
 $('#goList').onclick = $('#dBack').onclick = () => show('lista');
+$('#goDemo').onclick = () => renderMap(demoGraph(lang));
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => show(b.dataset.view); });
 
 const estimate = () => { $('#estimate').textContent = tr('≈ {0} MB por hora · {1} MB por clase de 2 h', (S.kbps * 0.45).toFixed(1), Math.round(S.kbps * 0.9)); };
+// Solo se ven las claves de los servicios elegidos.
+function showKeys() {
+  for (const el of document.querySelectorAll('[data-for]')) el.hidden = !el.dataset.for.split(' ').some(p => (el.dataset.only === 'chat' ? S.chatProvider === p : S.chatProvider === p || S.provider === p));
+}
 for (const el of document.querySelectorAll('[data-s]')) {
   const k = el.dataset.s, box = el.type === 'checkbox';
   if (box) el.checked = S[k]; else el.value = S[k];
-  el.onchange = () => { S[k] = box ? el.checked : typeof DEFAULTS[k] === 'number' ? +el.value : el.value.trim(); save(); estimate(); };
+  el.onchange = () => { S[k] = box ? el.checked : typeof DEFAULTS[k] === 'number' ? +el.value : el.value.trim(); save(); estimate(); showKeys(); };
 }
 estimate();
+showKeys();
+if (location.hash === '#ajustes') show('ajustes');
 $('#subject').value = S.subject;
 $('#subject').onchange = () => { S.subject = $('#subject').value.trim(); save(); };
 $('#loadModels').onclick = async () => {
@@ -53,7 +69,7 @@ $('#loadModels').onclick = async () => {
   b.disabled = true; b.textContent = tr('Cargando modelos…');
   try { $('#models').replaceChildren(...(await ai.listModels(S)).map(id => new Option(id, id))); alert(tr('Modelos cargados: toca el campo para elegir.')); }
   catch (e) { alert(e.message); }
-  finally { b.disabled = false; b.textContent = tr('Cargar modelos de Groq'); }
+  finally { b.disabled = false; b.textContent = tr('Cargar modelos'); }
 };
 
 // ---------- grabación
@@ -70,7 +86,7 @@ function setState(s) {
   document.body.classList.toggle('recording', s === 'recording' || s === 'paused');
 }
 // Cinta de nivel: la barra más vieja pasa al final con el valor nuevo.
-$('#trace').append(...Array.from({ length: 48 }, () => document.createElement('i')));
+$('#trace').append(...Array.from({ length: 56 }, () => document.createElement('i')));
 function showLevel(v) {
   $('#level').value = v;
   const bar = $('#trace').firstElementChild;
@@ -147,8 +163,9 @@ function showRecording() {
     cur.tick = setInterval(() => {
       $('#clock').textContent = T.fmtTime(elapsed());
       $('#size').textContent = mb(cur.meta.size);
-      if (!cur.pauseAt) showLevel(cur.r.level());
     }, 250);
+    // La onda va más rápido que el reloj para que se vea la voz, no saltos.
+    cur.wave = setInterval(() => { if (!cur.pauseAt && !document.hidden) showLevel(cur.r.level()); }, 70);
   }
   $('#rec').disabled = true; $('#pause').disabled = $('#stop').disabled = false;
   setState('recording');
@@ -189,7 +206,7 @@ async function finishRec() {
   const { meta } = cur, dur = elapsed();
   const paths = await cur.r.stop();
   await cur.writes?.(); // solo la grabación web escribe trozos
-  clearInterval(cur.tick);
+  clearInterval(cur.tick); clearInterval(cur.wave);
   cur.wake?.release();
   cur = null;
   meta.duration = dur;
@@ -258,12 +275,21 @@ async function finalize(meta, recovered, paths) {
 // ---------- lista
 async function renderList() {
   const recs = (await db.all('recordings')).filter(r => r.status === 'done').sort((a, b) => b.created - a.created);
-  $('#recs').replaceChildren(...recs.map(r => {
-    const li = document.createElement('li');
-    const info = [new Date(r.created).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }), r.shared ? tr('de un compañero') : mb(r.size), r.subject].filter(Boolean).join(' · ');
-    li.innerHTML = `<button><b>${esc(r.name)}</b>${r.shared ? '' : `<time>${T.fmtTime(r.duration)}</time>`}<span class="muted">${esc(info)}</span></button>`;
+  const stage = await Promise.all(recs.map(async r => {
+    if ((await db.get('kv', 's:' + r.id))?.text) return tr('Resumida');
+    return (await db.get('kv', 't:' + r.id))?.segments ? tr('Transcrita') : '';
+  }));
+  let month = '';
+  $('#recs').replaceChildren(...recs.flatMap((r, i) => {
+    const li = document.createElement('li'), d = new Date(r.created), m = d.toLocaleDateString(lang, { month: 'long', year: 'numeric' });
+    const info = [r.subject, d.toLocaleString(lang, { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), r.shared && tr('de un compañero')].filter(Boolean);
+    li.innerHTML = `<button><b>${esc(r.name)}</b><time>${r.shared ? '' : T.fmtTime(r.duration)}</time><span class="muted">${info.map(x => `<span>${esc(x)}</span>`).join('')}</span><span class="done">${stage[i]}</span></button>`;
     li.querySelector('button').onclick = () => openDetail(r.id);
-    return li;
+    if (m === month) return [li];
+    month = m;
+    const head = document.createElement('li');
+    head.innerHTML = `<h3>${esc(m)}</h3>`;
+    return [head, li];
   }));
   $('#recsEmpty').hidden = recs.length > 0;
   const est = await navigator.storage?.estimate?.();
@@ -289,7 +315,6 @@ $('#import').onchange = async e => {
 
 // ---------- detalle
 let meta = null, blob = null, paras = [], pendingT = null;
-const player = $('#player');
 const kvGet = p => db.get('kv', p + meta.id);
 
 function seek(t) {
@@ -304,20 +329,62 @@ player.onloadedmetadata = () => {
   } else if (pendingT != null) { seek(pendingT); pendingT = null; }
 };
 
+// ---------- reproductor
+const total = () => (Number.isFinite(player.duration) ? player.duration : meta?.duration) || 0;
+function showTime() {
+  const t = player.currentTime < 1e8 ? player.currentTime : 0, d = total();
+  if (document.activeElement !== $('#plSeek') || !$('#plSeek').matches(':active')) $('#plSeek').value = t;
+  $('#plSeek').max = d || 1;
+  $('#plSeek').setAttribute('aria-valuetext', T.fmtTime(t));
+  $('#plNow').textContent = T.fmtTime(t); $('#plDur').textContent = T.fmtTime(d);
+  // El párrafo que suena queda resaltado.
+  let now = null;
+  if (!player.paused || t) for (const p of $('#transcript').querySelectorAll('p[data-at]')) if (+p.dataset.at <= t + 0.2) now = p;
+  const old = $('#transcript .now');
+  if (old !== now) { old?.classList.remove('now'); now?.classList.add('now'); }
+}
+player.ontimeupdate = player.ondurationchange = showTime;
+player.onplay = player.onpause = () => {
+  $('#plPlay').classList.toggle('on', !player.paused);
+  $('#plPlay').setAttribute('aria-label', player.paused ? tr('Reproducir') : tr('Pausar'));
+};
+$('#plPlay').onclick = () => (player.paused ? player.play().catch(e => alert(tr('No se pudo reproducir: {0}', e.message))) : player.pause());
+$('#plSeek').oninput = () => { if (player.duration !== Infinity) player.currentTime = +$('#plSeek').value; };
+$('#plBack').onclick = () => { player.currentTime = Math.max(0, player.currentTime - 10); };
+$('#plRate').onclick = () => {
+  const rates = [1, 1.25, 1.5, 2], r = rates[(rates.indexOf(player.playbackRate) + 1) % rates.length];
+  player.playbackRate = player.defaultPlaybackRate = r;
+  $('#plRate').textContent = `${r}×`;
+};
+
+const TABS = { T: ['#tabT', '#paneT'], S: ['#tabS', '#paneS'] };
+function openTab(k) {
+  for (const [n, [tab, pane]] of Object.entries(TABS)) { $(tab).setAttribute('aria-selected', n === k); $(tab).tabIndex = n === k ? 0 : -1; $(pane).hidden = n !== k; }
+}
+for (const k of ['T', 'S']) {
+  $(TABS[k][0]).onclick = () => openTab(k);
+  $(TABS[k][0]).onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const o = k === 'T' ? 'S' : 'T'; openTab(o); $(TABS[o][0]).focus(); } };
+}
+// El menú se cierra al elegir algo o al tocar fuera.
+document.addEventListener('click', e => { if (!e.target.closest('#dMenu summary')) $('#dMenu').open = false; if (!e.target.closest('.mapbar, #mHits')) $('#mHits').hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') $('#dMenu').open = false; });
+
 async function openDetail(id, t) {
   meta = await db.get('recordings', id);
   blob = await db.get('blobs', id);
   if (player.src) URL.revokeObjectURL(player.src);
   pendingT = t ?? null;
   // Las clases que manda un compañero llegan sin audio.
-  for (const el of [player, $('#dDownload'), $('#dShare'), $('#dTranscribe')]) el.hidden = !blob;
+  for (const el of [$('#deckbar'), $('#dDownload'), $('#dShare'), $('#dTranscribe')]) el.hidden = !blob;
+  $('#dDownload').textContent = `${tr('Descargar audio')} (${mb(meta.size)})`;
   if (blob) player.src = URL.createObjectURL(blob); else player.removeAttribute('src');
   $('#dName').textContent = meta.name;
   $('#dSubject').value = meta.subject || '';
   $('#tStatus').textContent = $('#sStatus').textContent = $('#tSearch').value = '';
   show('detalle');
   await renderTranscript();
-  await renderSummary();
+  openTab(await renderSummary() && t == null ? 'S' : 'T');
+  showTime();
 }
 
 $('#dSubject').onchange = () => { meta.subject = $('#dSubject').value.trim(); db.put('recordings', meta); };
@@ -378,15 +445,18 @@ $('#dDelete').onclick = async () => {
 async function renderTranscript() {
   const t = await kvGet('t:');
   paras = t?.segments ? T.toParagraphs(t.segments) : [];
+  $('#dTranscribe').classList.toggle('primary', !t?.segments);
+  $('#tSearchBox').hidden = !t?.segments;
+  $('#paneT').classList.toggle('full', !!t?.segments);
   $('#dTranscribe').textContent = t?.segments ? tr('Transcribir de nuevo') : t ? tr('Continuar transcripción') : tr('Transcribir');
   const q = T.norm($('#tSearch').value);
   const shown = q ? paras.filter(p => T.norm(p.text).includes(q)) : paras;
   const re = q && new RegExp(`(${esc($('#tSearch').value.trim()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
   $('#transcript').innerHTML = shown.map(p =>
-    `<p><button class="ts" data-t="${p.start}">${T.fmtTime(p.start)}</button>${re ? esc(p.text).replace(re, '<mark>$1</mark>') : esc(p.text)}</p>`).join('')
+    `<p data-at="${p.start}"><button class="ts" data-t="${p.start}">${T.fmtTime(p.start)}</button><span>${re ? esc(p.text).replace(re, '<mark>$1</mark>') : esc(p.text)}</span></p>`).join('')
     || (q ? `<p class="muted">${tr('Sin resultados.')}</p>` : '');
 }
-$('#transcript').onclick = e => { const b = e.target.closest('.ts'); if (b) seek(+b.dataset.t); };
+$('#transcript').onclick = $('#summary').onclick = e => { const b = e.target.closest('.ts'); if (b) seek(+b.dataset.t); };
 $('#tSearch').oninput = renderTranscript;
 
 let busy = false;
@@ -394,9 +464,9 @@ async function transcribe() {
   const status = m => { $('#tStatus').textContent = m; };
   const key = 't:' + meta.id;
   let w = null, pieces;
-  try { w = parseWebm(new Uint8Array(await blob.arrayBuffer())); pieces = planPieces(w, { maxBytes: 18e6, maxSec: 600 }); }
+  try { w = parseWebm(new Uint8Array(await blob.arrayBuffer())); pieces = planPieces(w, { maxBytes: ai.audioLimit(S), maxSec: 600 }); }
   catch {
-    if (blob.size > 18e6) throw new Error(tr('No se pudo dividir este audio (formato no WebM).'));
+    if (blob.size > ai.audioLimit(S)) throw new Error(tr('No se pudo dividir este audio (formato no WebM).'));
     pieces = [{ start: 0 }];
   }
   let t = await db.get('kv', key);
@@ -428,6 +498,53 @@ async function runTranscribe() {
 }
 $('#dTranscribe').onclick = runTranscribe;
 
+// ---------- tu propia IA: copiar el texto, pegarlo en cualquier chat y traer la respuesta
+/** Abre la ventana y devuelve lo que entregue `parse`; si la respuesta no sirve, lo dice y deja corregir. */
+function pasteAI({ title, text, parse, steps }) {
+  return new Promise((ok, no) => {
+    const d = $('#paste'), err = m => { $('#pErr').textContent = m; };
+    $('#pTitle').textContent = title;
+    $('#pSteps').textContent = steps || tr('Copia el texto, pégalo en la IA que uses y trae aquí su respuesta completa. Sirve la versión gratis.');
+    $('#pText').textContent = text;
+    $('#pAnswer').value = '';
+    $('#pCopy').textContent = tr('Copiar el texto');
+    err('');
+    let done = false;
+    $('#pCopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(text); $('#pCopy').textContent = tr('Copiado'); }
+      catch { $('#pMore').open = true; getSelection().selectAllChildren($('#pText')); err(tr('No se pudo copiar solo: el texto quedó seleccionado, cópialo tú.')); }
+    };
+    $('#pUse').onclick = () => {
+      if (!$('#pAnswer').value.trim()) return err(tr('Pega la respuesta primero.'));
+      try { const r = parse($('#pAnswer').value); done = true; d.close(); ok(r); } catch (e) { err(e.message); }
+    };
+    $('#pCancel').onclick = () => d.close();
+    d.onclose = () => { if (!done) no(new Error(tr('Cancelado.'))); };
+    d.showModal();
+  });
+}
+const JSON_WITH = k => t => { const x = T.extractJSON(t); if (!Array.isArray(x[k]) || !x[k].length) throw new Error(tr('La respuesta no trae JSON')); return x; };
+/** Un pedido a la IA elegida, por su API o a mano. */
+async function askAI(title, system, user, { parse = t => t, json, onWait } = {}) {
+  if (ai.isManual(S)) return pasteAI({ title, text: `${system}\n\n${user}`, parse });
+  return parse(await ai.chat(S, [{ role: 'system', content: system }, { role: 'user', content: user }], { json, onWait }));
+}
+
+$('#dPaste').onclick = async () => {
+  if (busy) return;
+  const old = await kvGet('t:');
+  if (old?.segments && !confirm(tr('Esta clase ya tiene transcripción. ¿Reemplazarla?'))) return;
+  try {
+    const { segments, timed } = await pasteAI({
+      title: tr('Pegar transcripción'), text: PROMPTS.listen, parse: t => T.parseTranscript(t, meta.duration),
+      steps: tr('En Opciones, toca “Compartir audio” o “Descargar audio” y sube el audio a una IA que lo acepte, con este texto. También puedes pegar una transcripción que ya tengas.'),
+    });
+    await db.put('kv', { segments }, 't:' + meta.id);
+    await renderTranscript();
+    $('#tStatus').textContent = timed ? tr('Listo.') : tr('Listo. El texto no traía minutos: los calculé aproximados.');
+  } catch (e) { $('#tStatus').textContent = e.message; }
+};
+
 document.querySelectorAll('[data-export]').forEach(b => {
   b.onclick = async () => {
     const t = await kvGet('t:'), s = await kvGet('s:');
@@ -441,15 +558,31 @@ document.querySelectorAll('[data-export]').forEach(b => {
 // ---------- resumen y mapa
 async function renderSummary() {
   const s = await kvGet('s:');
-  $('#summary').innerHTML = T.mdToHtml(s?.text);
+  // Los minutos del resumen llevan a ese momento del audio.
+  $('#summary').innerHTML = T.mdToHtml(s?.text).replace(/\[(\d{1,2}(?::\d{2}){1,2})\]/g, (m, t) => (blob ? `<button class="ts in" data-t="${T.clock(t)}">${t}</button>` : m));
+  $('#paneS').classList.toggle('full', !!s?.text);
+  $('#dSummary').classList.toggle('primary', !s?.text);
+  $('#dMap').hidden = $('#dCards').hidden = !s?.text;
+  $('#sHelp').hidden = !!s?.text;
   $('#dSummary').textContent = s?.text ? tr('Resumir de nuevo') : s ? tr('Continuar resumen') : tr('Resumir');
+  return !!s?.text;
 }
 
 async function summarize() {
   const status = m => { $('#sStatus').textContent = m; };
   const t = await kvGet('t:');
   if (!t?.segments) throw new Error(tr('Primero transcribe la clase.'));
-  const key = 's:' + meta.id, parts = T.splitForNotes(paras, 12000);
+  const key = 's:' + meta.id;
+  if (ai.isManual(S)) {
+    // Una sola ida y vuelta: resumen, mapa y tarjetas en la misma respuesta.
+    const text = tr('Materia: {0}. Clase: {1}.', meta.subject || tr('no indicada'), meta.name);
+    const { summary, ex } = await askAI(tr('Resumir con tu IA'), PROMPTS.pack, `${text}${await reuse()}\n\n${T.splitForNotes(paras, Infinity)[0]}`, { parse: T.parseStudyPack });
+    await db.put('kv', { n: 1, notes: [], text: summary }, key);
+    await renderSummary();
+    const cards = await saveCards(ex), concepts = await saveConcepts(ex, status);
+    return status(tr('Listo: {0} conceptos en el mapa y {1} tarjetas en Estudiar.', concepts, cards));
+  }
+  const parts = T.splitForNotes(paras, ai.notesSize(S));
   let s = await db.get('kv', key);
   if (!s || s.text || s.n !== parts.length) s = { n: parts.length, notes: [] };
   const ctx = tr('Materia: {0}. Clase: {1}.', meta.subject || tr('no indicada'), meta.name);
@@ -462,6 +595,15 @@ async function summarize() {
       await db.put('kv', s, key);
     }
     source = s.notes.join('\n\n');
+    // Una clase larga puede juntar más notas de las que Groq gratis acepta en un pedido: se condensan una vez más.
+    if (source.length > ai.notesSize(S) * 1.2) {
+      const again = T.splitText(source, ai.notesSize(S)), short = [];
+      for (let i = 0; i < again.length; i++) {
+        status(tr('Juntando notas {0} de {1}…', i + 1, again.length));
+        short.push(await ai.chat(S, [{ role: 'system', content: PROMPTS.notes }, { role: 'user', content: `${ctx}\n${tr('Condensa estas notas a la mitad:')}\n${again[i]}` }], { onWait: status }));
+      }
+      source = short.join('\n\n');
+    }
   }
   status(tr('Escribiendo el resumen…'));
   s.text = await ai.chat(S, [{ role: 'system', content: PROMPTS.summary }, { role: 'user', content: `${ctx}\n\n${source}` }], { onWait: status });
@@ -470,18 +612,28 @@ async function summarize() {
   await addToMap(status);
 }
 
+/** Nombres del mapa que la IA debe reutilizar si vuelven a salir en esta clase. */
+async function reuse() {
+  const names = T.knownNames(await db.get('kv', 'graph'), meta.subject || tr('Sin materia'), meta.id);
+  return names.length ? `\n\n${tr('Conceptos que ya están en el mapa. Si la clase trata alguno, escribe su nombre igual: {0}', names.join('; '))}` : '';
+}
+
 async function addToMap(status) {
   const s = await kvGet('s:');
   if (!s?.text) throw new Error(tr('Primero resume la clase.'));
   status(tr('Extrayendo conceptos…'));
-  const ex = T.extractJSON(await ai.chat(S, [{ role: 'system', content: PROMPTS.concepts }, { role: 'user', content: `${tr('Materia: {0}', meta.subject || '?')}\n\n${s.text}` }], { json: true, onWait: status }));
+  const ex = await askAI(tr('Crear el mapa con tu IA'), PROMPTS.concepts, `${tr('Materia: {0}', meta.subject || '?')}${await reuse()}\n\n${s.text}`, { json: true, onWait: status, parse: JSON_WITH('conceptos') });
+  status(tr('Listo: {0} conceptos en el mapa.', await saveConcepts(ex, status)));
+}
+
+async function saveConcepts(ex, status) {
   const conceptos = (ex.conceptos || []).filter(c => c?.nombre).slice(0, 40);
-  status(tr('Calculando embeddings…'));
+  status(tr('Buscando ideas parecidas…'));
   const vectors = await ai.embed(conceptos.map(c => `${c.nombre}: ${c.definicion || ''}`), S.mlEmbed, status);
   const g = (await db.get('kv', 'graph')) || { concepts: {}, rels: [] };
   T.mergeIntoGraph(g, { ...ex, conceptos }, { recId: meta.id, materia: meta.subject || ex.materia || tr('Sin materia'), paras, vectors });
   await db.put('kv', g, 'graph');
-  status(tr('Listo: {0} conceptos en el mapa.', conceptos.length));
+  return conceptos.length;
 }
 
 // Mientras una llamada a la IA trabaja, los tres botones quedan bloqueados: un doble toque lanzaba dos resúmenes.
@@ -499,13 +651,17 @@ async function makeCards(status) {
   const s = await kvGet('s:');
   if (!s?.text) throw new Error(tr('Primero resume la clase.'));
   status(tr('Creando tarjetas…'));
-  const ex = T.extractJSON(await ai.chat(S, [{ role: 'system', content: PROMPTS.cards }, { role: 'user', content: s.text }], { json: true, onWait: status }));
+  const ex = await askAI(tr('Crear tarjetas con tu IA'), PROMPTS.cards, s.text, { json: true, onWait: status, parse: JSON_WITH('tarjetas') });
+  status(tr('Listo: {0} tarjetas en Estudiar.', await saveCards(ex)));
+}
+
+async function saveCards(ex) {
   const now = Date.now();
   const fresh = (ex.tarjetas || []).filter(c => c?.pregunta && c?.respuesta).slice(0, 20)
     .map(c => ({ id: crypto.randomUUID(), recId: meta.id, from: meta.name, q: String(c.pregunta), a: String(c.respuesta), box: 0, due: now }));
   const cards = ((await db.get('kv', 'cards')) || []).filter(c => c.recId !== meta.id);
   await db.put('kv', [...cards, ...fresh], 'cards');
-  status(tr('Listo: {0} tarjetas en Estudiar.', fresh.length));
+  return fresh.length;
 }
 
 // ---------- estudiar: preguntar a las clases y repaso
@@ -525,7 +681,7 @@ $('#askForm').onsubmit = async e => {
     if (!hits.length) return status(docs.length ? tr('No encontré eso en tus clases transcritas.') : tr('Primero transcribe alguna clase.'));
     status(tr('Buscando la respuesta…'));
     const ctx = hits.map((h, i) => `[${i + 1}] (${h.name}, ${T.fmtTime(h.start)}) ${h.text}`).join('\n\n');
-    const a = await ai.chat(S, [{ role: 'system', content: PROMPTS.ask }, { role: 'user', content: `${tr('Fragmentos:')}\n${ctx}\n\n${tr('Pregunta: {0}', q)}` }], { onWait: status });
+    const a = await askAI(tr('Preguntar con tu IA'), PROMPTS.ask, `${tr('Fragmentos:')}\n${ctx}\n\n${tr('Pregunta: {0}', q)}`, { onWait: status });
     $('#answer').innerHTML = T.mdToHtml(a).replace(/\[(\d+)\]/g, (m, n) =>
       hits[n - 1] ? `<button class="ts" data-i="${n - 1}">${esc(hits[n - 1].name)} · ${T.fmtTime(hits[n - 1].start)}</button>` : m);
     status('');
@@ -538,7 +694,7 @@ const reveal = on => { $('#cardA').hidden = !on; $('#cardShow').hidden = on; $('
 async function nextCard() {
   const cards = (await db.get('kv', 'cards')) || [], now = Date.now();
   const due = cards.filter(c => c.due <= now).sort((a, b) => a.due - b.due);
-  $('#cardStatus').textContent = cards.length ? tr('{0} para repasar ahora · {1} en total', due.length, cards.length) : tr('Aún no hay tarjetas. En una clase resumida, toca "Crear tarjetas".');
+  $('#cardStatus').textContent = cards.length ? tr('{0} para repasar ahora, {1} en total', due.length, cards.length) : tr('Aún no hay tarjetas. En una clase resumida, toca "Crear tarjetas".');
   card = due[0];
   $('#card').hidden = !card;
   if (!card) return;
@@ -556,60 +712,106 @@ $('#cardShow').onclick = () => reveal(true);
 $('#cardYes').onclick = () => grade(true);
 $('#cardNo').onclick = () => grade(false);
 
-let zoom = () => {};
-$('#zIn').onclick = () => zoom(1 / 1.3);
-$('#zOut').onclick = () => zoom(1.3);
+// ---------- mapa
+let shown = null; // lo que se está viendo: grafo, parecidos, modelo y si es el ejemplo
+const view = mapView($('#graph'), { onPick: n => showConcept(n.id) });
+$('#zIn').onclick = () => view.zoom(1.5);
+$('#zOut').onclick = () => view.zoom(1 / 1.5);
+$('#mBack').onclick = () => closeConcept();
+const wide = matchMedia('(min-width: 60rem)');
 
-async function renderMap() {
-  const g = (await db.get('kv', 'graph')) || { concepts: {}, rels: [] };
-  const links = T.similarLinks(g, S.simThreshold);
-  const model = buildModel(g, links);
-  const empty = !model.nodes.length;
+async function renderMap(demo) {
+  const g = demo || (await db.get('kv', 'graph')) || { concepts: {}, rels: [] };
+  const all = Object.values(g.concepts), empty = !all.length;
   $('#mapLoading').hidden = true; $('#mapEmpty').hidden = !empty; $('#mapBody').hidden = empty;
-  layout(model.nodes, model.edges);
-  const pick = c => showConcept(g, links, c);
-  zoom = drawGraph($('#graph'), model, n => pick(n.concept));
-
-  const draw = () => {
-    const q = T.norm($('#mSearch').value), tree = {};
-    for (const c of Object.values(g.concepts)) {
-      if (q && !T.norm(`${c.name} ${c.def}`).includes(q)) continue;
-      (((tree[c.materia] ??= {})[c.tema] ??= {})[c.subtema || '—'] ??= []).push(c);
-    }
-    const open = q ? ' open' : '';
-    const det = (label, inner) => `<details${open}><summary>${esc(label)}</summary>${inner}</details>`;
-    $('#tree').innerHTML = Object.entries(tree).map(([m, temas]) => det(m, Object.entries(temas).map(([t, subs]) =>
-      det(t, Object.entries(subs).map(([s, cs]) => {
-        const items = cs.map(c => `<button class="link" data-key="${esc(c.key)}">${esc(c.name)}</button>`).join('<br>');
-        return s === '—' ? `<div style="margin-left:.8rem">${items}</div>` : det(s, `<div style="margin-left:.8rem">${items}</div>`);
-      }).join(''))).join(''))).join('') || (q ? `<p class="muted">${tr('Sin resultados.')}</p>` : '');
-  };
-  $('#tree').onclick = e => { const b = e.target.closest('[data-key]'); if (b) pick(g.concepts[b.dataset.key]); };
-  $('#mSearch').oninput = draw;
-  draw();
+  if (empty) return;
+  shown = { g, demo: !!demo, links: demo ? [] : T.similarLinks(g, S.simThreshold), subject: '' };
+  const subjects = [...new Set(all.map(c => c.materia))].sort((a, b) => a.localeCompare(b, lang));
+  $('#mSubjects').innerHTML = subjects.length < 2 ? '' : ['', ...subjects].map(m => `<button data-m="${esc(m)}" aria-pressed="${!m}">${m ? esc(m) : tr('Todas')}</button>`).join('');
+  $('#mSearch').value = '';
+  setList(false);
+  await drawMap();
 }
 
-async function showConcept(g, links, c) {
+async function drawMap() {
+  const { g, links, subject, demo } = shown;
+  const concepts = Object.fromEntries(Object.entries(g.concepts).filter(([, c]) => !subject || c.materia === subject));
+  shown.model = buildModel({ concepts, rels: g.rels }, links);
+  closeConcept(false);
+  // Se guarda dónde quedó cada concepto: al sumar una clase, lo que ya conocías sigue en su sitio.
+  const key = 'pos:' + subject, old = demo ? {} : (await db.get('kv', key)) || {};
+  view.set(shown.model, old);
+  if (!demo) await db.put('kv', view.positions(), key);
+  $('#tree').innerHTML = shown.model.groups.map(x => `<h4><span class="ink-${x.id % 6}">${esc(x.label)}</span></h4><ul>${[...x.nodes].sort((a, b) => b.w - a.w).map(n => `<li><button data-key="${esc(n.id)}">${esc(n.label)}</button></li>`).join('')}</ul>`).join('');
+}
+$('#mSubjects').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) pickSubject(b.dataset.m);
+};
+function pickSubject(m) {
+  shown.subject = m;
+  for (const o of $('#mSubjects').children) o.setAttribute('aria-pressed', o.dataset.m === m);
+  return drawMap();
+}
+function setList(on) {
+  $('#mapBody').classList.toggle('list', on);
+  $('#tree').hidden = !on;
+  $('#mToggle').setAttribute('aria-pressed', on);
+}
+$('#mToggle').onclick = () => { closeConcept(); setList($('#tree').hidden); };
+$('#tree').onclick = e => { const b = e.target.closest('[data-key]'); if (b) { setList(false); showConcept(b.dataset.key); } };
+$('#mSearch').oninput = $('#mSearch').onfocus = () => {
+  const q = T.norm($('#mSearch').value);
+  $('#mHits').hidden = !q;
+  if (!q) return;
+  // Busca en todas las materias, aunque haya un filtro. Primero los que empiezan igual, después los que lo contienen y al final los que lo nombran en su definición.
+  const rank = c => { const t = T.norm(c.name); return t.startsWith(q) ? 0 : t.includes(q) ? 1 : T.norm(c.def).includes(q) ? 2 : 9; };
+  const hits = Object.values(shown.g.concepts).map(c => [rank(c), c]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length).slice(0, 12);
+  $('#mHits').innerHTML = hits.map(([, c]) => `<li><button data-key="${esc(c.key)}">${esc(c.name)} <span class="muted">${esc(c.materia)}</span></button></li>`).join('') || `<li><p class="muted">${tr('Sin resultados.')}</p></li>`;
+};
+$('#mSearch').onkeydown = e => { if (e.key === 'Enter') $('#mHits button')?.click(); if (e.key === 'Escape') $('#mHits').hidden = true; };
+$('#mHits').onclick = e => { const b = e.target.closest('[data-key]'); if (b) { $('#mHits').hidden = true; $('#mSearch').value = ''; $('#mSearch').blur(); setList(false); showConcept(b.dataset.key); } };
+
+function closeConcept(move = true) {
+  $('#concept').hidden = $('#mBack').hidden = true;
+  $('#mapBody').classList.remove('near');
+  if (move) view.overview();
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#concept').hidden && !$('#mapa').hidden) closeConcept(); });
+
+async function showConcept(id) {
+  // Un concepto de otra materia no está en el mapa filtrado: se vuelve a ver todo.
+  if (!shown.model.nodes.some(n => n.id === id)) await pickSubject('');
+  const { g, links, model } = shown, c = g.concepts[id];
   const names = Object.fromEntries((await db.all('recordings')).map(r => [r.id, r.name]));
-  const name = k => esc(g.concepts[k]?.name ?? k);
-  const rels = g.rels.filter(r => r.a === c.key || r.b === c.key).map(r => `<li>${name(r.a)} <em>${esc(r.type)}</em> ${name(r.b)}</li>`);
-  const sims = links.filter(l => l.a === c.key || l.b === c.key).sort((a, b) => b.sim - a.sim).map(l => {
-    const o = g.concepts[l.a === c.key ? l.b : l.a];
-    return `<li><button class="link" data-key="${esc(o.key)}">${esc(o.name)}</button> <span class="muted">(${esc(o.materia)} · ${Math.round(l.sim * 100)}%)</span></li>`;
+  const name = k => esc(g.concepts[k]?.name ?? k), go = (k, html) => `<li><button data-key="${esc(k)}">${html}</button></li>`;
+  // Cada relación se lee como una frase; el otro concepto va en negrita y al tocarlo se salta a él.
+  const seen = new Set(), rels = g.rels.filter(r => (r.a === id || r.b === id) && !seen.has(`${r.a}\n${r.b}`) && seen.add(`${r.a}\n${r.b}`))
+    .map(r => (r.a === id ? go(r.b, `${name(r.a)} ${esc(r.type)} <b>${name(r.b)}</b>`) : go(r.a, `<b>${name(r.a)}</b> ${esc(r.type)} ${name(r.b)}`)));
+  const first = before(model, id).map(k => go(k, `<b>${name(k)}</b>`));
+  const sims = links.filter(l => l.a === id || l.b === id).sort((a, b) => b.sim - a.sim).slice(0, 5).map(l => {
+    const o = g.concepts[l.a === id ? l.b : l.a];
+    return go(o.key, `<b>${esc(o.name)}</b> <span class="muted">${esc(o.materia)}</span>`);
   });
   const occ = c.occ.filter(o => names[o.recId]).map(o =>
-    `<li><button class="link" data-rec="${o.recId}" data-t="${o.t ?? 0}">${esc(names[o.recId])}${o.t != null ? ` · ${tr('minuto {0}', T.fmtTime(o.t))}` : ''}</button></li>`);
+    `<li><button data-rec="${o.recId}" data-t="${o.t ?? 0}"><b>${o.t != null ? T.fmtTime(o.t) : '00:00'}</b> ${esc(names[o.recId])}</button></li>`);
+  const n = model.nodes.find(x => x.id === id), part = (title, list) => (list.length ? `<h4>${title}</h4><ul>${list.join('')}</ul>` : '');
   const p = $('#concept');
-  p.hidden = false;
-  p.innerHTML = `<h3>${esc(c.name)}</h3><p class="muted">${esc([c.materia, c.tema, c.subtema].filter(Boolean).join(' › '))}</p>
+  p.innerHTML = `<button class="close" aria-label="${tr('Cerrar')}">×</button><h3>${esc(c.name)}</h3>
+    <p class="path"><span class="ink-${(n?.group ?? 0) % 6}">${esc(c.tema)}</span> ${esc(c.materia)}</p>
     <p>${esc(c.def || tr('Sin definición.'))}</p>
-    ${rels.length ? `<h4>${tr('Relaciones')}</h4><ul>${rels.join('')}</ul>` : ''}
-    ${sims.length ? `<h4>${tr('Conceptos parecidos')}</h4><ul>${sims.join('')}</ul>` : ''}
-    <h4>${tr('Aparece en')}</h4><ul>${occ.join('') || `<li class="muted">${tr('Sin apariciones.')}</li>`}</ul>`;
-  p.onclick = e => {
-    const b = e.target.closest('button');
-    if (b?.dataset.rec) openDetail(b.dataset.rec, +b.dataset.t);
-    else if (b?.dataset.key) showConcept(g, links, g.concepts[b.dataset.key]);
-  };
-  p.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    ${part(tr('Escúchalo en la clase'), occ)}
+    ${part(tr('Repasa antes'), first)}
+    ${part(tr('Cómo se conecta'), rels)}
+    ${part(tr('Se parece a'), sims)}`;
+  p.hidden = $('#mBack').hidden = false;
+  p.scrollTop = 0;
+  $('#mapBody').classList.add('near');
+  view.focus(id, wide.matches ? 0 : p.offsetHeight);
 }
+$('#concept').onclick = e => {
+  const b = e.target.closest('button');
+  if (b?.classList.contains('close')) closeConcept();
+  else if (b?.dataset.rec) openDetail(b.dataset.rec, +b.dataset.t);
+  else if (b?.dataset.key) showConcept(b.dataset.key);
+};

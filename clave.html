@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b2d26" media="(prefers-color-scheme: dark)">
+  <title>Elige tu IA · Grabadora ligera</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { padding-bottom: 2rem; }
+    html[lang="es"] [data-l="en"], html[lang="en"] [data-l="es"] { display: none; }
+    header b { font-weight: 750; }
+    header a { display: flex; align-items: center; color: inherit; text-decoration: none; font-size: 1.125rem; font-weight: 300; min-height: var(--tap); }
+    main a:not(.btn) { color: var(--link); }
+    .steps { list-style: none; counter-reset: paso; padding: 0; margin: 1.5rem 0; }
+    .steps li { counter-increment: paso; position: relative; padding: 0 0 1.6rem 3.4rem; }
+    .steps li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 2.3rem; height: 2.3rem; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+    .steps h3 { font-size: 1.15rem; margin: 0 0 .3rem; padding-top: .35rem; }
+    .steps p { margin: 0 0 .7rem; }
+    code { background: var(--wash); border-radius: .3rem; padding: .1rem .35rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="./"><b>Grabadora</b>&nbsp;ligera</a>
+    <select id="lang" aria-label="Idioma / Language">
+      <option value="es" lang="es">Español</option>
+      <option value="en" lang="en">English</option>
+    </select>
+  </header>
+
+  <main data-l="es">
+    <h1 style="font-size:2rem;line-height:1.2;margin:.6rem 0">Elige tu IA</h1>
+    <p>Grabar no necesita ninguna IA. Para transcribir, resumir y crear mapas y tarjetas tienes estas opciones. Ninguna te obliga a pagar.</p>
+    <ul>
+      <li><a href="#groq-es">Groq</a>: clave gratis, todo automático. La recomendada.</li>
+      <li><a href="#gemini-es">Gemini</a>: clave gratis de Google, todo automático.</li>
+      <li><a href="#mano-es">Tu propia IA</a>: sin clave. Copias y pegas en Claude, Gemini o ChatGPT.</li>
+      <li><a href="#claude-es">Claude</a>: clave de pago, resúmenes automáticos.</li>
+    </ul>
+    <p class="notice">Pagar Claude Pro o Gemini Pro no incluye una clave: son servicios aparte. Para aprovechar esa cuenta, usa “Tu propia IA”.</p>
+
+    <h2 id="groq-es">Groq</h2>
+    <p>Es Groq con <b>q</b>, no Grok, la IA de X. Toma unos 2 minutos y no pide tarjeta.</p>
+    <ol class="steps">
+      <li><h3>Entra a Groq</h3><p>Toca <b>Continue with Google</b> o usa tu correo.</p><a class="btn" href="https://console.groq.com/keys" target="_blank" rel="noopener">Abrir console.groq.com/keys</a></li>
+      <li><h3>Crea la clave</h3><p>En <b>API Keys</b>, toca <b>Create API Key</b>, ponle un nombre y confirma.</p></li>
+      <li><h3>Cópiala en ese momento</h3><p>Empieza con <code>gsk_</code> y se muestra una sola vez. Si la pierdes, crea otra.</p></li>
+      <li><h3>Pégala en la app</h3><p>En <b>Ajustes</b>, campo <b>Clave de Groq</b>. Se guarda sola.</p><a class="btn primary" href="./#ajustes">Ir a Ajustes</a></li>
+    </ol>
+    <p>Gratis transcribe unos 30 minutos de audio por hora y 2 horas al día. Una clase larga sale por partes: si se detiene, toca <b>Transcribir</b> otra vez y sigue donde quedó. Groq puede cambiar estos límites.</p>
+
+    <h2 id="gemini-es">Gemini</h2>
+    <ol class="steps">
+      <li><h3>Entra a Google AI Studio</h3><p>Usa tu cuenta de Google.</p><a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Abrir aistudio.google.com/apikey</a></li>
+      <li><h3>Copia tu clave</h3><p>Si no hay ninguna, toca <b>Create API key</b>. No actives la facturación: el plan gratis no la necesita.</p></li>
+      <li><h3>Pégala en la app</h3><p>En <b>Ajustes</b>, elige Gemini en “Voz a texto”, en “IA para estudiar” o en las dos, y pega la <b>Clave de Gemini</b>.</p></li>
+    </ol>
+    <p>En el plan gratis, Google puede usar lo que envías para mejorar sus productos. No la uses con clases privadas.</p>
+
+    <h2 id="mano-es">Tu propia IA, sin clave</h2>
+    <p>Sirve con la cuenta que ya tengas, gratis o de pago.</p>
+    <ol class="steps">
+      <li><h3>Elígela en Ajustes</h3><p>En “IA para estudiar”, marca <b>Mi propia IA, sin clave</b>. Si no has puesto ninguna clave, la app ya usa este modo.</p></li>
+      <li><h3>Consigue la transcripción</h3><p>Usa la voz a texto del teléfono, que es lenta, o toca <b>Pegar transcripción</b> y sigue los pasos para sacarla con una IA que acepte audio.</p></li>
+      <li><h3>Toca Resumir</h3><p>Copia el texto, pégalo en tu IA y copia su respuesta completa.</p></li>
+      <li><h3>Vuelve y pégala</h3><p>Con esa sola respuesta la app crea el resumen, el mapa y las tarjetas.</p></li>
+    </ol>
+
+    <h2 id="claude-es">Claude</h2>
+    <p>La clave se paga por uso y va aparte de Claude Pro. Se crea en <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com/settings/keys</a>, después de cargar saldo. Claude no transcribe audio: para eso usa Groq o Gemini.</p>
+
+    <h2>Si algo falla</h2>
+    <details><summary>Dice “Error 400”, “401” o “403”</summary><p>Casi siempre la clave está incompleta o fue borrada. Crea otra y pégala de nuevo, sin espacios.</p></details>
+    <details><summary>Dice que el servicio pide esperar</summary><p>Llegaste al límite gratis de esa hora o del día. Lo ya transcrito queda guardado.</p></details>
+    <details><summary>Dice “Error 404” o que el modelo no existe</summary><p>Los servicios retiran modelos viejos. En <b>Ajustes</b>, toca <b>Cargar modelos</b> y elige otro.</p></details>
+    <details><summary>El resumen falla en la app de Android 1.1</summary><p>Instala la versión 1.2: ya trae el modelo nuevo, Gemini, Claude y el modo sin clave.</p></details>
+
+    <h2>Cuida tu clave</h2>
+    <p>No la publiques ni la compartas: quien la tenga gasta tu límite o tu saldo. La app la guarda solo en tu teléfono. Al transcribir, el audio se envía al servicio que elegiste, así que pide permiso antes de grabar a otras personas.</p>
+  </main>
+
+  <main data-l="en">
+    <h1 style="font-size:2rem;line-height:1.2;margin:.6rem 0">Choose your AI</h1>
+    <p>Recording needs no AI. To transcribe, summarize and create maps and flashcards, these are your options. None of them forces you to pay.</p>
+    <ul>
+      <li><a href="#groq-en">Groq</a>: free key, everything automatic. Recommended.</li>
+      <li><a href="#gemini-en">Gemini</a>: free key from Google, everything automatic.</li>
+      <li><a href="#mano-en">Your own AI</a>: no key. You copy and paste into Claude, Gemini or ChatGPT.</li>
+      <li><a href="#claude-en">Claude</a>: paid key, automatic summaries.</li>
+    </ul>
+    <p class="notice">Paying for Claude Pro or Gemini Pro does not include a key: they are separate services. To make use of that account, use “Your own AI”.</p>
+
+    <h2 id="groq-en">Groq</h2>
+    <p>It is Groq with a <b>q</b>, not Grok, the AI from X. It takes about 2 minutes and no card is required.</p>
+    <ol class="steps">
+      <li><h3>Sign in to Groq</h3><p>Tap <b>Continue with Google</b> or use your email.</p><a class="btn" href="https://console.groq.com/keys" target="_blank" rel="noopener">Open console.groq.com/keys</a></li>
+      <li><h3>Create the key</h3><p>In <b>API Keys</b>, tap <b>Create API Key</b>, give it a name and confirm.</p></li>
+      <li><h3>Copy it right away</h3><p>It starts with <code>gsk_</code> and is shown only once. If you lose it, create another.</p></li>
+      <li><h3>Paste it in the app</h3><p>In <b>Settings</b>, in the <b>Groq key</b> field. It saves by itself.</p><a class="btn primary" href="./#ajustes">Go to Settings</a></li>
+    </ol>
+    <p>For free it transcribes about 30 minutes of audio per hour and 2 hours per day. A long class comes out in parts: if it stops, tap <b>Transcribe</b> again and it continues where it left off. Groq may change these limits.</p>
+
+    <h2 id="gemini-en">Gemini</h2>
+    <ol class="steps">
+      <li><h3>Sign in to Google AI Studio</h3><p>Use your Google account.</p><a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Open aistudio.google.com/apikey</a></li>
+      <li><h3>Copy your key</h3><p>If there is none, tap <b>Create API key</b>. Do not set up billing: the free plan does not need it.</p></li>
+      <li><h3>Paste it in the app</h3><p>In <b>Settings</b>, choose Gemini in “Speech to text”, in “AI for studying” or in both, and paste the <b>Gemini key</b>.</p></li>
+    </ol>
+    <p>On the free plan, Google may use what you send to improve its products. Do not use it for private classes.</p>
+
+    <h2 id="mano-en">Your own AI, no key</h2>
+    <p>It works with the account you already have, free or paid.</p>
+    <ol class="steps">
+      <li><h3>Choose it in Settings</h3><p>In “AI for studying”, pick <b>My own AI, no key</b>. If you have not added any key, the app already uses this mode.</p></li>
+      <li><h3>Get the transcript</h3><p>Use the speech to text on the phone, which is slow, or tap <b>Paste transcript</b> and follow the steps to get it from an AI that accepts audio.</p></li>
+      <li><h3>Tap Summarize</h3><p>Copy the text, paste it into your AI and copy its full answer.</p></li>
+      <li><h3>Come back and paste it</h3><p>With that single answer the app creates the summary, the map and the flashcards.</p></li>
+    </ol>
+
+    <h2 id="claude-en">Claude</h2>
+    <p>The key is pay-as-you-go and separate from Claude Pro. You create it at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com/settings/keys</a>, after adding credit. Claude does not transcribe audio: use Groq or Gemini for that.</p>
+
+    <h2>If something fails</h2>
+    <details><summary>It says “Error 400”, “401” or “403”</summary><p>Usually the key is incomplete or was deleted. Create another and paste it again, with no spaces.</p></details>
+    <details><summary>It says the service asks to wait</summary><p>You reached the free limit for that hour or day. What is already transcribed stays saved.</p></details>
+    <details><summary>It says “Error 404” or that the model does not exist</summary><p>Services retire old models. In <b>Settings</b>, tap <b>Load models</b> and choose another.</p></details>
+    <details><summary>The summary fails in the Android app 1.1</summary><p>Install version 1.2: it includes the new model, Gemini, Claude and the no-key mode.</p></details>
+
+    <h2>Keep your key safe</h2>
+    <p>Do not post or share it: whoever has it uses up your limit or your credit. The app stores it only on your phone. When you transcribe, the audio is sent to the service you chose, so ask before recording other people.</p>
+  </main>
+
+  <script>
+    const sel = document.getElementById('lang');
+    const set = l => { document.documentElement.lang = sel.value = l; document.title = l === 'en' ? 'Choose your AI · Grabadora ligera' : 'Elige tu IA · Grabadora ligera'; };
+    const q = new URLSearchParams(location.search).get('lang');
+    set(q === 'en' || q === 'es' ? q : navigator.language.startsWith('es') ? 'es' : 'en');
+    sel.onchange = () => set(sel.value);
+  </script>
+</body>
+</html>

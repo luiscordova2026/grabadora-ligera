@@ -4,28 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#171b21" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#1b2d26" media="(prefers-color-scheme: dark)">
   <title>Grabadora ligera</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preload" href="fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <img src="icon.svg" alt="" width="28" height="28">
-    <h1>Grabadora ligera</h1>
+    <h1>Grabadora <span>ligera</span></h1>
     <select id="lang" data-s="lang" aria-label="Idioma / Language">
       <option value="es" lang="es">Español</option>
       <option value="en" lang="en">English</option>
     </select>
   </header>
   <nav aria-label="Secciones">
-    <button data-view="grabar" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15Z"/><circle cx="12" cy="12" r="4.5"/></svg>Grabar</button>
-    <button data-view="lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v4H3zM9 4h12v4H9zM3 10h4v4H3zM9 10h12v4H9zM3 16h4v4H3zM9 16h12v4H9z"/></svg>Clases</button>
-    <button data-view="estudiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h14v14h-2.500V4.500H7z"/><path d="M3 6h13v16H3zm3 4v2.200h7V10zm0 4.500v2.200h5v-2.200z" fill-rule="evenodd"/></svg>Estudiar</button>
-    <button data-view="mapa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6.500 12 3M6 6.500l5 11M18 9.500l-7 8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="6" r="4"/><circle cx="18.500" cy="9.500" r="3"/><circle cx="11" cy="18.500" r="3.500"/></svg>Mapa</button>
-    <button data-view="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20v2.200H2zM2 15.800h20V18H2z"/><circle cx="8" cy="7.100" r="3.600"/><circle cx="16" cy="16.900" r="3.600"/></svg>Ajustes</button>
+    <button data-view="grabar" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg><span>Grabar</span></button>
+    <button data-view="lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3.500 6h1M3.500 12h1M3.500 18h1"/></svg><span>Clases</span></button>
+    <button data-view="estudiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h14v11H3zM7 9V5h14v11h-4M6.500 13H13M6.500 16.500h4"/></svg><span>Estudiar</span></button>
+    <button data-view="mapa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h9v5H3zM12 15h9v5h-9zM7.500 9v3.500a5 5 0 0 0 4.500 5"/></svg><span>Mapa</span></button>
+    <button data-view="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg><span>Ajustes</span></button>
   </nav>
 
   <main>
@@ -33,9 +33,24 @@
 
     <section id="grabar" data-state="idle">
       <h2 class="sr-only">Grabar una clase</h2>
-      <div id="apk" class="notice">
+      <label>Materia o tema <input id="subject" placeholder="Ej.: Base de Datos, normalización" autocomplete="off"></label>
+
+      <div class="deck">
+        <p id="recState" role="status">Lista para grabar</p>
+        <p id="clock" class="clock" aria-live="off">00:00</p>
+        <div id="trace" aria-hidden="true"></div>
+        <meter id="level" min="0" max="1" value="0" aria-label="Nivel del micrófono"></meter>
+        <p id="sizeLine" class="muted only-web"><span id="size">0.0 MB</span> guardados</p>
+        <div class="controls">
+          <button id="rec">Grabar</button>
+          <button id="pause" disabled>Pausar</button>
+          <button id="stop" disabled>Detener</button>
+        </div>
+      </div>
+      <p id="recNote" role="status"></p>
+      <div id="apk" class="strip">
         <p>En el navegador, Android corta el micrófono al apagar la pantalla. La app sigue grabando.</p>
-        <a class="btn primary" href="https://github.com/luiscordova2026/grabadora-ligera/releases/latest/download/grabadora-ligera.apk">Descargar app para Android</a>
+        <a class="btn" href="https://github.com/luiscordova2026/grabadora-ligera/releases/download/android-v1.2.0/grabadora-ligera.apk">Descargar app para Android</a>
         <details>
           <summary>Cómo instalarla en un Xiaomi u otro Android</summary>
           <ol>
@@ -46,22 +61,6 @@
           <p>Las clases que ya grabaste en el navegador no pasan a la app: descárgalas antes si las quieres guardar aparte.</p>
         </details>
       </div>
-
-      <label>Materia o tema <input id="subject" placeholder="Ej.: Base de Datos, normalización"></label>
-
-      <div class="deck">
-        <p id="recState" role="status">Lista para grabar</p>
-        <p id="clock" class="clock" aria-live="off">00:00</p>
-        <div id="trace" aria-hidden="true"></div>
-        <meter id="level" min="0" max="1" value="0" aria-label="Nivel del micrófono"></meter>
-        <p class="muted only-web"><span id="size">0.0 MB</span> guardados</p>
-        <div class="controls">
-          <button id="rec">Grabar</button>
-          <button id="pause" disabled>Pausar</button>
-          <button id="stop" disabled>Detener</button>
-        </div>
-      </div>
-      <p id="recNote" role="status"></p>
 
       <details id="opts">
         <summary>Calidad del audio</summary>
@@ -131,46 +130,79 @@
     </section>
 
     <section id="detalle" hidden>
-      <button id="dBack" class="link">‹ Clases</button>
+      <div class="row head">
+        <button id="dBack" class="link">‹ Clases</button>
+        <details id="dMenu" class="menu">
+          <summary>Opciones</summary>
+          <div>
+            <button id="dRename">Renombrar</button>
+            <button id="dShare">Compartir audio</button>
+            <button id="dDownload">Descargar audio</button>
+            <button id="dSend">Enviar a un compañero</button>
+            <button data-export="txt">Exportar en TXT</button>
+            <button data-export="srt">Exportar en SRT</button>
+            <button data-export="md">Exportar en MD</button>
+            <button id="dDelete" class="danger">Borrar clase</button>
+          </div>
+        </details>
+      </div>
       <h2 id="dName"></h2>
-      <audio id="player" controls preload="metadata"></audio>
-      <label>Materia o tema <input id="dSubject"></label>
-      <div class="row">
-        <button id="dShare">Compartir audio</button>
-        <button id="dDownload">Descargar</button>
-        <button id="dRename">Renombrar</button>
+      <label class="quiet">Materia o tema <input id="dSubject" autocomplete="off"></label>
+
+      <div id="deckbar" class="player" role="group" aria-label="Reproductor">
+        <button id="plPlay" aria-label="Reproducir"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4.500v15l12.500-7.500z"/><path class="i-pause" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+        <div class="scrub">
+          <input id="plSeek" type="range" min="0" max="1" step="any" value="0" aria-label="Posición en el audio">
+          <p><span id="plNow">00:00</span><span id="plDur">00:00</span></p>
+        </div>
+        <button id="plBack" aria-label="Retroceder 10 segundos">−10</button>
+        <button id="plRate" aria-label="Velocidad">1×</button>
+      </div>
+      <audio id="player" preload="metadata"></audio>
+
+      <div class="tabs" role="tablist" aria-label="Contenido de la clase">
+        <button role="tab" id="tabT" aria-controls="paneT">Transcripción</button>
+        <button role="tab" id="tabS" aria-controls="paneS">Resumen</button>
       </div>
 
-      <h3>Transcripción</h3>
-      <div class="row">
-        <button id="dTranscribe" class="primary">Transcribir</button>
-        <span id="tStatus" class="muted" role="status"></span>
-      </div>
-      <label>Buscar en la transcripción <input id="tSearch" type="search"></label>
-      <div id="transcript" class="transcript"></div>
-      <div class="row" role="group" aria-label="Exportar la transcripción">
-        <span class="muted">Exportar:</span>
-        <button data-export="txt">TXT</button>
-        <button data-export="srt">SRT</button>
-        <button data-export="md">MD</button>
+      <div id="paneT" role="tabpanel" aria-labelledby="tabT">
+        <div class="row">
+          <button id="dTranscribe" class="primary">Transcribir</button>
+          <button id="dPaste">Pegar transcripción</button>
+        </div>
+        <p id="tStatus" class="muted" role="status"></p>
+        <label id="tSearchBox">Buscar en la transcripción <input id="tSearch" type="search"></label>
+        <div id="transcript" class="transcript"></div>
       </div>
 
-      <h3>Resumen</h3>
-      <div class="row">
-        <button id="dSummary" class="primary">Resumir</button>
-        <button id="dMap">Actualizar mapa</button>
-        <button id="dCards">Crear tarjetas</button>
-        <span id="sStatus" class="muted" role="status"></span>
-      </div>
-      <div id="summary" class="summary"></div>
-
-      <div class="row foot">
-        <button id="dSend">Enviar a un compañero</button>
-        <button id="dDelete" class="danger">Borrar clase</button>
+      <div id="paneS" role="tabpanel" aria-labelledby="tabS">
+        <p id="sHelp" class="muted">Del texto de la clase salen el resumen, el mapa de conceptos y las tarjetas de repaso.</p>
+        <div class="row">
+          <button id="dSummary" class="primary">Resumir</button>
+          <button id="dMap">Actualizar mapa</button>
+          <button id="dCards">Crear tarjetas</button>
+        </div>
+        <p id="sStatus" class="muted" role="status"></p>
+        <div id="summary" class="summary"></div>
       </div>
     </section>
 
     <section id="estudiar" hidden>
+      <h2>Repaso</h2>
+      <p id="cardStatus" class="muted">Cargando tarjetas…</p>
+      <div id="card" class="flash" hidden>
+        <div class="sheet">
+          <p class="muted" id="cardFrom"></p>
+          <p id="cardQ"></p>
+          <p id="cardA" hidden></p>
+        </div>
+        <div class="row">
+          <button id="cardShow" class="primary">Mostrar respuesta</button>
+          <button id="cardNo" hidden>No la sabía</button>
+          <button id="cardYes" class="primary" hidden>La sabía</button>
+        </div>
+      </div>
+
       <h2>Preguntar a mis clases</h2>
       <form id="askForm" class="row">
         <label class="grow">Tu pregunta <input id="askQ" type="search" placeholder="Ej.: ¿Qué es la tercera forma normal?"></label>
@@ -178,66 +210,105 @@
       </form>
       <p id="askStatus" class="muted" role="status"></p>
       <div id="answer" class="summary"></div>
-
-      <h2>Repaso</h2>
-      <p id="cardStatus" class="muted">Cargando tarjetas…</p>
-      <div id="card" class="panel" hidden>
-        <p class="muted" id="cardFrom"></p>
-        <p id="cardQ"></p>
-        <p id="cardA" hidden></p>
-        <div class="row">
-          <button id="cardShow" class="primary">Mostrar respuesta</button>
-          <button id="cardNo" hidden>No la sabía</button>
-          <button id="cardYes" class="primary" hidden>La sabía</button>
-        </div>
-      </div>
     </section>
 
     <section id="mapa" hidden>
-      <h2>Mapa de conceptos</h2>
+      <h2 class="sr-only">Mapa de conceptos</h2>
       <p id="mapLoading" class="muted" role="status">Dibujando el mapa…</p>
       <div id="mapEmpty" class="empty" hidden>
         <p>Todavía no hay conceptos. Resume una clase y aparecerán aquí, unidos con los de tus otras materias.</p>
-        <button id="goList" class="primary">Ver mis clases</button>
+        <div class="row">
+          <button id="goList" class="primary">Ver mis clases</button>
+          <button id="goDemo">Ver un ejemplo</button>
+        </div>
       </div>
       <div id="mapBody" hidden>
-        <div class="row">
-          <label class="grow">Buscar concepto <input id="mSearch" type="search"></label>
+        <button id="mBack" hidden>‹ Todo el mapa</button>
+        <div class="mapbar">
+          <input id="mSearch" type="search" aria-label="Buscar concepto" placeholder="Buscar concepto" autocomplete="off">
+          <button id="mToggle" aria-pressed="false">Lista</button>
+        </div>
+        <div id="mSubjects" class="chips" role="group" aria-label="Materias"></div>
+        <ul id="mHits" hidden></ul>
+        <div id="graph" class="graph" role="group" aria-label="Mapa de conceptos"></div>
+        <div class="zoom">
           <button id="zIn" aria-label="Acercar">+</button>
           <button id="zOut" aria-label="Alejar">−</button>
         </div>
-        <svg id="graph" role="img" aria-label="Grafo de conceptos"></svg>
-        <p class="legend muted"><span class="l-m">materia</span> <span class="l-t">tema</span> <span class="l-s">subtema</span> <span class="l-c">concepto</span> <span class="l-rel">relación</span> <span class="l-sim">parecido</span> <span class="l-cross">parecido entre materias</span></p>
-        <div id="concept" class="panel" hidden></div>
-        <h3>Árbol</h3>
-        <div id="tree"></div>
+        <div id="tree" hidden></div>
+        <aside id="concept" aria-live="polite" hidden></aside>
       </div>
     </section>
 
     <section id="ajustes" hidden>
       <h2>Ajustes</h2>
+      <p class="notice">No necesitas pagar nada. Con una clave gratis todo sale solo; sin clave, copias y pegas en la IA que ya uses, como Claude, Gemini o ChatGPT.</p>
       <h3>Transcripción</h3>
       <label>Voz a texto
         <select data-s="provider">
-          <option value="groq">Groq · Whisper large v3 (gratis, recomendado)</option>
-          <option value="openai">OpenAI · whisper-1</option>
-          <option value="local">En el teléfono · Whisper base (lento, sin internet)</option>
+          <option value="groq">Groq (clave gratis, recomendado)</option>
+          <option value="gemini">Gemini (clave gratis)</option>
+          <option value="openai">OpenAI (clave de pago)</option>
+          <option value="local">En el teléfono, sin clave (lento)</option>
         </select>
       </label>
-      <label>Clave de Groq <input type="password" data-s="groqKey" autocomplete="off" placeholder="gsk_…"></label>
-      <p class="muted">Gratis en console.groq.com → API Keys. Se usa también para el resumen y el mapa.</p>
-      <label>Clave de OpenAI (opcional) <input type="password" data-s="openaiKey" autocomplete="off" placeholder="sk-…"></label>
-      <p class="muted">Las claves se guardan solo en este teléfono.</p>
-      <h3>Resúmenes y mapa</h3>
-      <label>Modelo para resúmenes
-        <input data-s="chatModel" list="models">
-        <datalist id="models"></datalist>
+      <h3>Resúmenes, mapa y tarjetas</h3>
+      <label>IA para estudiar
+        <select data-s="chatProvider">
+          <option value="groq">Groq (clave gratis, recomendado)</option>
+          <option value="gemini">Gemini (clave gratis)</option>
+          <option value="claude">Claude (clave de pago)</option>
+          <option value="manual">Mi propia IA, sin clave: copiar y pegar</option>
+        </select>
       </label>
-      <button id="loadModels">Cargar modelos de Groq</button>
+      <p class="muted" data-for="manual">La app prepara el texto, tú lo pegas en tu IA y traes la respuesta. Sirve con tu cuenta de Claude o Gemini, gratis o de pago.</p>
+      <h3>Claves</h3>
+      <p class="muted">Se guardan solo en este teléfono. Pagar Claude Pro o Gemini Pro no incluye una clave: para usar esa cuenta, elige “Mi propia IA”.</p>
+      <a id="keyHelp" class="btn" href="clave.html">Cómo sacar una clave gratis</a>
+      <div data-for="groq">
+        <label>Clave de Groq <input type="password" data-s="groqKey" autocomplete="off" placeholder="gsk_…"></label>
+        <label data-for="groq" data-only="chat">Modelo de Groq para resúmenes <input data-s="chatModel" list="models"></label>
+      </div>
+      <div data-for="gemini">
+        <label>Clave de Gemini <input type="password" data-s="geminiKey" autocomplete="off"></label>
+        <p class="muted">En el plan gratis, Google puede usar lo que envías para mejorar sus productos.</p>
+        <label>Modelo de Gemini <input data-s="geminiModel" list="models"></label>
+      </div>
+      <div data-for="claude">
+        <label>Clave de Claude <input type="password" data-s="claudeKey" autocomplete="off" placeholder="sk-ant-…"></label>
+        <label>Modelo de Claude <input data-s="claudeModel" list="models"></label>
+      </div>
+      <div data-for="openai">
+        <label>Clave de OpenAI (opcional) <input type="password" data-s="openaiKey" autocomplete="off" placeholder="sk-…"></label>
+      </div>
+      <datalist id="models"></datalist>
+      <button id="loadModels" data-for="groq gemini claude" data-only="chat">Cargar modelos</button>
+      <h3>Mapa</h3>
       <label class="check"><input type="checkbox" data-s="mlEmbed"> Detectar conceptos parecidos con un modelo en el teléfono: más preciso, descarga ~120 MB una vez</label>
-      <label>Qué tan parecidos deben ser dos conceptos para unirlos en el mapa (0.3 une casi todo, 0.99 casi nada) <input type="number" data-s="simThreshold" min="0.3" max="0.99" step="0.01"></label>
+      <label>Conceptos que se unen por parecido <input type="range" data-s="simThreshold" min="0.5" max="0.95" step="0.05"></label>
+      <p class="ends muted"><span>Más uniones</span><span>Solo casi iguales</span></p>
+      <p class="muted version">Versión 1.2</p>
     </section>
   </main>
+
+  <dialog id="paste" aria-labelledby="pTitle">
+    <h2 id="pTitle"></h2>
+    <p id="pSteps"></p>
+    <button id="pCopy" class="primary">Copiar el texto</button>
+    <div class="row">
+      <span class="muted">Abrir:</span>
+      <a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a>
+      <a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>
+      <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>
+    </div>
+    <details id="pMore"><summary>Ver el texto</summary><pre id="pText"></pre></details>
+    <label>Pega aquí la respuesta <textarea id="pAnswer" rows="6"></textarea></label>
+    <p id="pErr" class="error" role="alert"></p>
+    <div class="row">
+      <button id="pUse" class="primary">Usar respuesta</button>
+      <button id="pCancel">Cancelar</button>
+    </div>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>
