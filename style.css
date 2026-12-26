@@ -158,7 +158,7 @@ body[data-view="mapa"] main { max-width: none; padding: 0; } #mapLoading { paddi
 .graph { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; border-top: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
 .graph:active { cursor: grabbing; }
 .graph canvas, .words { position: absolute; inset: 0; width: 100%; height: 100%; }
-.word, .topic { position: absolute; left: 0; top: 0; width: max-content; max-width: 9.5rem; will-change: transform; transition: opacity .16s; text-align: center; text-wrap: balance; }
+.word, .topic { position: absolute; left: 0; top: 0; width: max-content; min-width: min-content; max-width: 9.5rem; overflow-wrap: normal; will-change: transform; transition: opacity .16s; text-align: center; text-wrap: balance; }
 /* La palabra resaltada: la banda sigue cada renglón, como un marcador de verdad. */
 .word { min-height: 0; padding: .3rem .1rem; border: 0; border-radius: .3rem; background: none; font-size: .9375rem; line-height: 1.42; font-weight: 500; }
 .word:hover:not(:disabled) { background: none; } .word:active:not(:disabled) { transform: none; }
