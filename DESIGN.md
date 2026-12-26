@@ -1,11 +1,14 @@
 # Dirección visual
 
-Herramienta de estudio que se usa en clase con el teléfono: sobria a propósito. Lo importante es grabar sin perder nada y leer bien, no decorar.
+Herramienta de estudio que se usa en clase con el teléfono. La identidad sale de ahí: pizarra, resaltador y ficha de estudio. Lo primero sigue siendo grabar sin perder nada y leer bien.
 
-Dial: ENERGY 1 / RHYTHM 1 / MOTION 1
-
-- **Tipografía**: la del sistema (system-ui). No se descarga nada, carga rápido con datos móviles y se lee como el resto del teléfono.
-- **Color**: un solo azul (#1f6feb) para la acción principal y la pestaña activa. En modo oscuro el texto azul pasa a #58a6ff y el rojo de borrar a #ff7b72, para llegar a 4.5:1. Los demás colores solo aparecen en el mapa, y la leyenda los explica.
-- **Tema**: sigue al del teléfono (claro u oscuro). No hay un interruptor propio.
-- **Rasgo propio**: el reloj grande de grabación y los minutos azules que llevan al momento exacto del audio.
-- **Movimiento**: ninguno, salvo el desplazamiento al abrir un concepto, que se quita si el teléfono pide reducir el movimiento.
+- **Tipografía**: Atkinson Hyperlegible Next, diseñada para que ninguna letra se confunda con otra. Va incluida (33 KB) y funciona sin internet. El reloj y los minutos usan cifras de Hanken Grotesk (3 KB) porque el cero tachado de Atkinson ensucia un reloj.
+- **Color**: verde pizarra (#17513f) para acciones; rojo (#c4202b) para grabar, detener y borrar. En oscuro el fondo es la pizarra y la acción pasa a amarillo resaltador. Texto a 4.5:1 o más y bordes de controles a 3:1 o más en los dos temas.
+- **Resaltadores**: seis colores, siempre con tinta oscura encima. Marcan solo lo que se estudia: los temas del mapa, el párrafo que suena y la pestaña activa. Cada tema lleva además su nombre: el color nunca va solo.
+- **Rasgo propio**: el mapa. Los conceptos son palabras resaltadas, no círculos con texto al lado. El tamaño de letra no cambia con el zoom; cambian cuántas palabras caben, como en un mapa de calles.
+- **Grabar**: el reloj, la onda y un botón redondo, el único de la app. Al grabar se cambia por Pausar y Detener, y las opciones se ocultan para no tocarlas por error.
+- **Una clase**: reproductor siempre a la vista, dos pestañas y el resto en Opciones. Con el texto ya listo, primero se lee; volver a pedirlo queda al final.
+- **Repaso**: una ficha con su línea roja y sus renglones.
+- **Navegación**: abajo en el teléfono, al alcance del pulgar; a la izquierda desde 960 px. El punto rojo en Grabar marca una grabación en marcha.
+- **Listas**: filas con separador, no tarjetas.
+- **Movimiento**: solo responde a lo que hace la persona (el mapa se acerca, el concepto se abre) más la onda mientras graba. Si el teléfono pide menos movimiento, se quita.
