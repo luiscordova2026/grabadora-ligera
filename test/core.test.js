@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseWebm, planPieces, buildPiece, concat, mergeWebm, ebmlTools } from '../lib/webm.js';
 import * as T from '../lib/text.js';
-import { buildModel, layout } from '../lib/graph.js';
+import { before, buildModel, layout, louvain, neighbours } from '../lib/graph.js';
+import { demoGraph } from '../lib/demo.js';
 import { startNativeRecorder, planResume, readSegments } from '../lib/recorder.js';
 import { shellFiles } from '../scripts/build-www.mjs';
 import { EN, setLang, tr } from '../lib/i18n.js';
@@ -135,19 +136,70 @@ test('trigramVec da parecido alto a palabras similares', () => {
   assert.equal(T.cosine([1, 0], [1, 0, 0]), 0);
 });
 
-test('buildModel arma el árbol y layout da posiciones finitas', () => {
-  const g = {
-    concepts: {
-      'bd|a': { key: 'bd|a', name: 'A', materia: 'BD', tema: 'T1', subtema: 'S1', occ: [] },
-      'bd|b': { key: 'bd|b', name: 'B', materia: 'BD', tema: 'T1', subtema: '', occ: [] },
-    },
-    rels: [{ a: 'bd|a', b: 'bd|b', type: 'es parte de' }],
+test('las relaciones aceptan plurales y siglas, pero no nombres solo parecidos', () => {
+  const g = { concepts: {}, rels: [] };
+  T.mergeIntoGraph(g, {
+    conceptos: [{ nombre: 'Clave primaria' }, { nombre: 'Tercera forma normal' }],
+    relaciones: [{ de: 'Tercera forma normal (3FN)', tipo: 'depende de', a: 'Claves primarias' }, { de: 'Primera forma normal', tipo: 'usa', a: 'Clave primaria' }, null, { de: 'Clave primaria' }],
+  }, { recId: 'r', materia: 'BD', paras: [] });
+  assert.deepEqual(g.rels.map(r => [r.a, r.type, r.b]), [['bd|tercera forma normal', 'depende de', 'bd|clave primaria']]);
+  assert.deepEqual(T.knownNames(g, 'bd', 'otra').sort(), ['Clave primaria', 'Tercera forma normal']);
+  assert.deepEqual(T.knownNames(g, 'BD', 'r'), [], 'los de la misma clase se van a reemplazar');
+});
+
+test('buildModel une la relación repetida, pesa los conceptos y forma temas', () => {
+  const g = demoGraph('es');
+  g.rels.push({ ...g.rels[0] });
+  const m = buildModel(g, [{ a: 'ATP', b: 'Glucosa', sim: 0.9, cross: false }, { a: 'ATP', b: 'Respiración celular', sim: 0.9, cross: false }]);
+  assert.equal(m.nodes.length, 12);
+  assert.equal(m.edges.filter(e => e.kind === 'rel').length, 15, 'una sola línea por par');
+  assert.equal(m.edges.filter(e => e.kind === 'sim').length, 1, 'la relación gana al parecido');
+  const top = [...m.nodes].sort((a, b) => b.w - a.w).slice(0, 2).map(n => n.id).sort();
+  assert.deepEqual(top, ['Fotosíntesis', 'Respiración celular']);
+  assert.ok(m.groups.length >= 2 && m.groups.length <= 4);
+  assert.equal(new Set(m.groups.map(x => x.label)).size, m.groups.length, 'cada tema con su nombre');
+  assert.equal(m.groups.reduce((n, x) => n + x.nodes.length, 0), 12);
+});
+
+test('louvain separa dos grupos unidos por un solo enlace', () => {
+  const adj = Array.from({ length: 6 }, () => new Map());
+  for (const [a, b] of [[0, 1], [1, 2], [0, 2], [3, 4], [4, 5], [3, 5], [2, 3]]) { adj[a].set(b, 1); adj[b].set(a, 1); }
+  const c = louvain(adj);
+  assert.ok(c[0] === c[1] && c[1] === c[2] && c[3] === c[4] && c[4] === c[5] && c[0] !== c[3]);
+});
+
+test('layout no encima palabras, es repetible y respeta el lugar de antes', () => {
+  const size = n => ({ w: n.label.length * 8 + 16, h: 28 });
+  const run = (seed, old) => {
+    const concepts = {}, rels = [];
+    for (let i = 0; i < 90; i++) concepts['c' + i] = { key: 'c' + i, name: 'Concepto número ' + i, materia: i < 45 ? 'A' : 'B', tema: 'T' + (i % 7), subtema: '', occ: [] };
+    for (let i = 1; i < 90; i++) rels.push({ a: 'c' + i, b: 'c' + ((i * seed) % i), type: 'es parte de' });
+    const m = buildModel({ concepts, rels }, []);
+    layout(m, { size, w: 390, h: 560, old });
+    return m;
   };
-  const m = buildModel(g, [{ a: 'bd|a', b: 'bd|b', sim: 0.9, cross: false }]);
-  assert.deepEqual(m.nodes.map(n => n.kind).sort(), ['c', 'c', 'm', 's', 't']);
-  assert.deepEqual(m.edges.map(e => e.kind).sort(), ['rel', 'tree', 'tree', 'tree', 'tree'], 'una sola línea por par');
-  layout(m.nodes, m.edges, 50);
-  assert.ok(m.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y)));
+  const m = run(7), all = [...m.nodes, ...m.groups];
+  for (let i = 0; i < all.length; i++) {
+    assert.ok(Number.isFinite(all[i].x) && Number.isFinite(all[i].y));
+    for (let j = 0; j < i; j++) {
+      const a = size(all[i]), b = size(all[j]);
+      assert.ok(Math.abs(all[i].x - all[j].x) >= (a.w + b.w) / 2 - 1 || Math.abs(all[i].y - all[j].y) >= (a.h + b.h) / 2 - 1, `${all[i].label} pisa a ${all[j].label}`);
+    }
+  }
+  assert.deepEqual(run(7).nodes.map(n => n.x), m.nodes.map(n => n.x));
+  const old = Object.fromEntries(m.nodes.slice(5).map(n => [n.id, n.at])), again = run(7, old);
+  const moved = again.nodes.slice(5).map((n, i) => Math.hypot(n.at[0] - m.nodes[i + 5].at[0], n.at[1] - m.nodes[i + 5].at[1])).sort((a, b) => a - b);
+  assert.ok(moved[42] < 0.03, `la mitad se movió más de ${moved[42]}`);
+  layout({ nodes: [], edges: [], groups: [] });
+});
+
+test('de un concepto salen sus vecinos y lo que hay que saber antes', () => {
+  const m = buildModel(demoGraph('es'), []);
+  assert.deepEqual(before(m, 'Ciclo de Krebs'), ['Glucólisis']);
+  const ns = neighbours(m, 'Ciclo de Krebs');
+  assert.deepEqual(ns.filter(x => x.side < 0).map(x => x.node.id).sort(), ['Glucólisis', 'Respiración celular']);
+  assert.equal(ns.length, 3);
+  for (const l of ['es', 'en']) { const g = demoGraph(l); assert.ok(g.rels.every(r => g.concepts[r.a] && g.concepts[r.b]), l); }
 });
 
 test('rankParagraphs ordena por palabras compartidas e ignora palabras vacías', () => {
@@ -252,9 +304,9 @@ test('readSegments con paths salta los que no existen, pero un fallo de lectura 
 test('todo texto visible tiene traducción al inglés con los mismos {n}', () => {
   const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   const keys = [];
-  for (const f of ['app.js', 'lib/ai.js', 'lib/text.js', 'lib/recorder.js', 'lib/graph.js']) keys.push(...[...read(f).matchAll(/\btr\('([^']*)'/g)].map(m => m[1]));
+  for (const f of ['app.js', 'lib/ai.js', 'lib/text.js', 'lib/recorder.js', 'lib/graph.js', 'lib/mapview.js']) keys.push(...[...read(f).matchAll(/\btr\('([^']*)'/g)].map(m => m[1]));
   const html = read('index.html').replace(/<script[\s\S]*?<\/script>/g, '').replace(/[\s\S]*<body>/, '');
-  const same = /^(Grabadora ligera|Idioma \/ Language|Español|English|TXT|SRT|MD|gsk_…|sk-…|OpenAI · whisper-1|\d+ kbps|[\d.:+−]+( MB)?)$/;
+  const same = /^(Grabadora|ligera|Grabadora ligera|1×|−10|Idioma \/ Language|Español|English|TXT|SRT|MD|gsk_…|sk-…|sk-ant-…|Claude|Gemini|ChatGPT|\d+ kbps|[\d.:+−]+( MB)?)$/;
   for (const [, a, b] of html.matchAll(/>([^<]+)<|(?:placeholder|aria-label)="([^"]*)"/g)) {
     const s = (a ?? b).trim();
     if (s && !same.test(s)) keys.push(s);
@@ -275,4 +327,38 @@ test('tr usa el idioma elegido y no interpreta $ en los valores', () => {
     assert.match(T.toMD('X', 'DB', [], ''), /\*\*Subject:\*\* DB[\s\S]*## Transcript\n/);
   } finally { setLang('es'); }
   assert.equal(tr('Clase {0}', 1), 'Clase 1');
+});
+
+test('parseStudyPack separa el resumen del JSON, con o sin cercas', () => {
+  const j = '{"materia":"BD","conceptos":[{"nombre":"3FN"}],"relaciones":[],"tarjetas":[{"pregunta":"a","respuesta":"b"}]}';
+  for (const t of ['## Temas\n- 3FN {clave}\n\n```json\n' + j + '\n```', '## Temas\n- 3FN {clave}\n\n' + j + '\nEspero que ayude']) {
+    const { summary, ex } = T.parseStudyPack(t);
+    assert.equal(summary, '## Temas\n- 3FN {clave}');
+    assert.equal(ex.tarjetas.length, 1);
+  }
+  assert.throws(() => T.parseStudyPack('## Temas\n- 3FN'), /parte final/);
+  assert.throws(() => T.parseStudyPack('## T\n' + j.slice(0, 60)), /parte final/);
+  assert.throws(() => T.parseStudyPack(j), /resumen/);
+});
+
+test('parseTranscript lee marcas y reparte el tiempo si no hay', () => {
+  const a = T.parseTranscript('Claro, aquí va:\n**[00:05]** Hola\nsigue\n[1:02:03] - Fin', 3800);
+  assert.equal(a.timed, true);
+  assert.deepEqual(a.segments, [{ start: 5, end: 3723, text: 'Hola sigue' }, { start: 3723, end: 3800, text: 'Fin' }]);
+  const b = T.parseTranscript('aaaa\n\nbbbb', 100);
+  assert.equal(b.timed, false);
+  assert.deepEqual(b.segments.map(s => [s.start, s.end]), [[0, 50], [50, 100]]);
+  assert.throws(() => T.parseTranscript('  \n'), /Pega/);
+});
+
+test('splitText no pierde texto y respeta el máximo', () => {
+  const t = Array.from({ length: 50 }, (_, i) => `linea ${i}`).join('\n'), p = T.splitText(t, 100);
+  assert.ok(p.length > 1 && p.every(x => x.length <= 100));
+  assert.equal(p.join('').trim(), t);
+});
+
+test('retryAfterMs entiende el mensaje de Gemini y la sobrecarga', () => {
+  assert.equal(T.retryAfterMs(429, null, 'Please retry in 23.5s.'), 23500);
+  assert.equal(T.retryAfterMs(529, null, ''), 10000);
+  assert.equal(T.retryAfterMs(400, null, ''), null);
 });
